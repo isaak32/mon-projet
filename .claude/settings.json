@@ -1,0 +1,13 @@
+{
+  "permissions": {
+    "allow": [
+      "mcp__Buffer__create_post",
+      "mcp__Buffer__list_posts",
+      "mcp__Buffer__get_account",
+      "mcp__Buffer__list_channels",
+      "PushNotification",
+      "mcp__claude-code-remote__get_trigger",
+      "mcp__claude-code-remote__update_trigger"
+    ]
+  }
+}
