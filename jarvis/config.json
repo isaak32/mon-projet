@@ -17,6 +17,7 @@
   ],
   "focusMinutes": 25,
   "inactiviteSecondes": 300,
+  "voixParDefaut": 9,
   "voixJarvis": [
     { "id": 6, "nom": "Voix 1, grave et posée" },
     { "id": 9, "nom": "Voix 2, grave et expressive" },

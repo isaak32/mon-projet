@@ -53,7 +53,7 @@ async function sample() {
 
 /* ---------- Voix : seulement en réponse à une demande ---------- */
 let speech = 0, speechGuard = null; // numéro de la phrase en cours
-const speaker = () => config.voixJarvis.find(v => v.id === state.voix) || config.voixJarvis[0];
+const speaker = () => config.voixJarvis.find(v => v.id === (state.voix ?? config.voixParDefaut)) || config.voixJarvis[0];
 function speak(text) {
   deaf(true); // Jarvis ne s'écoute pas parler
   const id = ++speech;
