@@ -3,12 +3,13 @@
     { "id": "tradingview", "nom": "TradingView", "icone": "chandeliers", "app": "TradingView", "url": "https://www.tradingview.com/chart/" },
     { "id": "discord", "nom": "Discord", "icone": "bulle", "app": "Discord", "url": "https://discord.com/app" },
     { "id": "claude", "nom": "Claude", "icone": "etoile", "app": "Claude", "url": "https://claude.ai" },
-    { "id": "musique", "nom": "Spotify", "icone": "note", "url": "https://open.spotify.com", "navigateur": "Safari" },
+    { "id": "musique", "nom": "Spotify", "icone": "note", "url": "https://open.spotify.com" },
     { "id": "bilan", "nom": "Bilan du jour", "icone": "barres", "action": "bilan" },
     { "id": "focus", "nom": "Focus 25 min", "icone": "cible", "action": "focus" },
     { "id": "calendrier", "nom": "Calendrier", "icone": "calendrier", "app": "Calendar", "url": "https://calendar.google.com" },
     { "id": "son", "nom": "Couper le son", "icone": "son", "action": "son" }
   ],
+  "navigateur": "Safari",
   "seances": [
     { "nom": "Tokyo", "fuseau": "Asia/Tokyo", "ouvre": 9, "ferme": 18 },
     { "nom": "Londres", "fuseau": "Europe/London", "ouvre": 8, "ferme": 17 },

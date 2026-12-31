@@ -84,13 +84,17 @@ export class Pointer {
 
 // Décide quelle case est ouverte : il faut l'avoir visée un moment avant de pincer.
 export class Picker {
-  constructor() { this.aim = null; this.since = 0; this.locked = null; this.last = null; this.lastAt = -Infinity; }
+  constructor() { this.aim = null; this.since = 0; this.held = null; this.heldEnd = 0; this.locked = null; this.last = null; this.lastAt = -Infinity; }
   update(aim, p, t) {
-    if (aim !== this.aim) { this.aim = aim; this.since = t; }
-    if (p.start) this.locked = aim && t - this.since >= 250 ? aim : null;
+    if (aim !== this.aim) {
+      if (this.aim && t - this.since >= 200) { this.held = this.aim; this.heldEnd = t; }
+      this.aim = aim; this.since = t;
+    }
+    // En refermant les doigts, le curseur peut glisser : on garde alors la case visée juste avant.
+    if (p.start) this.locked = aim && t - this.since >= 200 ? aim : this.held && t - this.heldEnd <= 350 ? this.held : null;
     if (!p.click || !this.locked) return null;
     const chosen = this.locked;
-    this.locked = null;
+    this.locked = this.held = null;
     if (chosen === this.last && t - this.lastAt < 2000) return null; // jamais deux fois de suite par accident
     this.last = chosen; this.lastAt = t;
     return chosen;

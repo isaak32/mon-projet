@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert');
-const { chooseDisplay } = require('../lib/screen');
+const { chooseDisplay, chooseWindowDisplay } = require('../lib/screen');
 const { parseName } = require('../lib/frontmost');
 const A = require('../lib/activity');
 const config = require('../config.json');
@@ -12,6 +12,9 @@ test("écran : le plus haut, jamais celui du Mac s'il y a le choix", () => {
   assert.equal(chooseDisplay([mac, bas, haut], 2).id, 2);
   assert.equal(chooseDisplay([mac, bas], 3).id, 2);
   assert.equal(chooseDisplay([mac]).id, 1);
+  assert.equal(chooseWindowDisplay([mac, bas, haut], haut).id, 2);
+  assert.equal(chooseWindowDisplay([mac, haut], haut).id, 1);
+  assert.equal(chooseWindowDisplay([haut], haut).id, 3);
 });
 test('activité : les absences ne comptent pas', () => {
   const s = [];
@@ -96,6 +99,16 @@ test('curseur : stable malgré le tremblement, mais rapide', async () => {
   for (let i = 0; i < 90; i++) { const v = s.run(33, { x: 0.5 + (i % 2 ? 0.01 : -0.01) }); lo = Math.min(lo, v.x); hi = Math.max(hi, v.x); }
   assert.ok(hi - lo < 0.006, `tremblement ${hi - lo}`);
   assert.ok(s.run(300, { x: 0.9 }).x > 0.85, 'suit un grand geste');
+});
+test('case : le curseur qui glisse en pinçant garde la bonne case', async () => {
+  const { Picker } = await import('../ui/gesture.js');
+  const k = new Picker();
+  k.update('spotify', {}, 0); k.update(null, {}, 800);
+  k.update(null, { start: true }, 950);
+  assert.equal(k.update(null, { click: true }, 1100), 'spotify');
+  k.update('tradingview', {}, 5000); k.update(null, {}, 5800);
+  k.update(null, { start: true }, 6500);
+  assert.equal(k.update(null, { click: true }, 6650), null, 'trop tard');
 });
 test('case : visée d’abord, jamais deux fois de suite', async () => {
   const { Picker } = await import('../ui/gesture.js');

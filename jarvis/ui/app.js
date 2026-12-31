@@ -191,6 +191,7 @@ function onHand(points, aspect, t) {
   drawHand(p.active || p.arming ? points : null);
   setStatus(p.active ? 'Vise une case, puis pince et tiens un instant.' : p.arming ? 'Garde la main levée…' : 'En veille. Lève la main ouverte pour commander.');
   $('main').style.opacity = p.active ? 1 : 0.5;
+  if (p.active && !goal) jarvis.lever();
   goal = p.active ? p : null;
   if (!p.active) { setAim(null); picker.update(null, p, t); return p; }
   // Pendant le pincement, la case visée ne change plus.
@@ -237,6 +238,8 @@ async function startCamera() {
     setStatus(e.name === 'NotAllowedError' ? 'Caméra refusée. Autorise Jarvis dans Réglages, Confidentialité, Caméra. La souris marche quand même.' : 'Aucune caméra disponible. Je réessaie… La souris marche quand même.');
     onLost();
   });
+  let visible = true;
+  jarvis.onVisible(on => { visible = on; if (!on) onHand(null, 1, performance.now() + 1000); });
   let lastTime = -1, paused = false, resting = false, lastRun = 0;
   const failed = async e => {
     console.error(e);
@@ -247,7 +250,7 @@ async function startCamera() {
   };
   (function loop() {
     requestAnimationFrame(loop);
-    if (paused || video.readyState < 2 || video.currentTime === lastTime) return;
+    if (!visible || paused || video.readyState < 2 || video.currentTime === lastTime) return;
     const t = performance.now();
     if (resting && t - lastRun < 90) return; // en veille, on regarde moins souvent
     lastTime = video.currentTime; lastRun = t;

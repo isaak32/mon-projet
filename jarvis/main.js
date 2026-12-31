@@ -3,7 +3,7 @@ const path = require('node:path');
 const fs = require('node:fs');
 const { execFile } = require('node:child_process');
 const { pathToFileURL } = require('node:url');
-const { chooseDisplay } = require('./lib/screen');
+const { chooseDisplay, chooseWindowDisplay } = require('./lib/screen');
 const { frontmost } = require('./lib/frontmost');
 const A = require('./lib/activity');
 const config = require('./config.json');
@@ -67,14 +67,25 @@ function show(text) { win?.webContents.send('message', text); }
 
 /* ---------- Cases ---------- */
 const exec = (cmd, args) => new Promise((ok, no) => execFile(cmd, args, (e, out) => e ? no(e) : ok(out.trim())));
+function note(text) { // journal des erreurs, pour comprendre ce qui bloque
+  try { fs.appendFileSync(file('erreurs.log'), `${new Date().toISOString()} ${text}\n`); } catch { /* sans importance */ }
+}
+async function openSite(url) {
+  if (!mac) return shell.openExternal(url);
+  if (config.navigateur === 'Safari') {
+    const all = screen.getAllDisplays(), mine = chooseDisplay(all, state.display), other = chooseWindowDisplay(all, mine);
+    const rect = r => [r.x, r.y, r.x + r.width, r.y + r.height].map(n => String(Math.round(n)));
+    const args = [path.join(__dirname, 'lib/safari.applescript'), url, new URL(url).hostname.replace(/^www\./, ''), ...rect(mine.bounds), ...rect(other.workArea)];
+    try { await exec('/usr/bin/osascript', args); return; } catch (e) { note(`Safari : ${e.message}`); }
+  }
+  try { await exec('/usr/bin/open', ['-a', config.navigateur, url]); } catch (e) { note(`${config.navigateur} : ${e.message}`); await shell.openExternal(url); }
+}
 async function openTile(tile) {
+  win.setAlwaysOnTop(false); // laisse passer la fenêtre qui s'ouvre ; la main levée ramène Jarvis devant
   if (tile.app && mac) {
     try { await exec('/usr/bin/open', ['-a', tile.app]); return; } catch { /* pas installée : site web */ }
   }
-  if (tile.navigateur && mac) {
-    try { await exec('/usr/bin/open', ['-a', tile.navigateur, tile.url]); return; } catch { /* navigateur absent : celui par défaut */ }
-  }
-  await shell.openExternal(tile.url);
+  await openSite(tile.url);
 }
 let focusTimer = null, focusEnd = null;
 async function activate(id) {
@@ -130,7 +141,15 @@ function place() {
   // Seul sur l'écran du Mac, Jarvis ne doit pas bloquer le reste.
   win.setAlwaysOnTop(!d.internal, 'floating');
 }
-function toggle() { win.isVisible() ? win.hide() : win.showInactive(); }
+function toggle() {
+  if (win.isVisible()) win.hide(); else { win.showInactive(); raise(); }
+  win.webContents.send('visible', win.isVisible());
+}
+function raise() {
+  if (!win?.isVisible()) return;
+  place();
+  win.moveTop();
+}
 function nextDisplay() {
   const all = screen.getAllDisplays();
   const now = chooseDisplay(all, state.display);
@@ -159,7 +178,7 @@ app.whenReady().then(async () => {
   win = new BrowserWindow({
     show: false, frame: false, resizable: false, movable: false, fullscreenable: false, hasShadow: false,
     backgroundColor: '#000000', title: 'Jarvis',
-    webPreferences: { preload: path.join(__dirname, 'preload.js') }
+    webPreferences: { preload: path.join(__dirname, 'preload.js'), backgroundThrottling: false }
   });
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   win.webContents.on('will-navigate', e => e.preventDefault());
@@ -170,6 +189,7 @@ app.whenReady().then(async () => {
   for (const e of ['display-added', 'display-removed', 'display-metrics-changed']) screen.on(e, place);
 
   ipcMain.handle('config', () => ({ cases: config.cases.map(({ id, nom, icone }) => ({ id, nom, icone })), seances: config.seances, focusMinutes: config.focusMinutes }));
+  ipcMain.on('lever', raise);
   ipcMain.handle('jour', dayView);
   ipcMain.handle('activer', (e, id) => activate(id));
   if (mac) await systemPreferences.askForMediaAccess('camera');

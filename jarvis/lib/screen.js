@@ -7,4 +7,9 @@ function chooseDisplay(displays, savedId) {
   const pool = external.length ? external : displays;
   return [...pool].sort((a, b) => a.bounds.y - b.bounds.y || a.bounds.x - b.bounds.x)[0];
 }
-module.exports = { chooseDisplay };
+// Où mettre une fenêtre ouverte par Jarvis : un autre écran que le sien, externe de préférence.
+function chooseWindowDisplay(displays, mine) {
+  const others = displays.filter(d => d.id !== mine.id);
+  return others.find(d => !d.internal) || others[0] || mine;
+}
+module.exports = { chooseDisplay, chooseWindowDisplay };
