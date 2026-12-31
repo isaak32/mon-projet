@@ -75,12 +75,11 @@ test('main levée : actif après un instant, puis veille en la baissant', async 
   assert.equal(s.run(150, () => null).active, true, 'une image perdue est pardonnée');
   assert.equal(s.run(400, { upright: false }).active, false);
 });
-test('un pincement tenu fait un seul clic', async () => {
+test('un petit toucher des doigts fait un seul clic', async () => {
   const s = await hand();
-  s.run(800); s.run(66, PINCH); assert.equal(s.clicks, 0, 'trop bref');
-  s.run(500); s.run(1500, PINCH); assert.equal(s.clicks, 1);
-  s.run(66); s.run(400, PINCH); assert.equal(s.clicks, 1, 'pas rouverte pour de vrai');
-  s.run(500); s.run(400, PINCH); assert.equal(s.clicks, 2);
+  s.run(800); s.run(33, PINCH); s.run(33); assert.equal(s.clicks, 1, 'une seule image suffit');
+  s.run(500); s.run(1500, PINCH); assert.equal(s.clicks, 2, 'tenir ne répète pas');
+  s.run(500); s.run(500, { pinch: 0.45 }); assert.equal(s.clicks, 2, 'doigts proches sans se toucher');
 });
 test('refermer la main en la baissant ne clique pas', async () => {
   const s = await hand();
@@ -113,7 +112,7 @@ test('case : le curseur qui glisse en pinçant garde la bonne case', async () =>
 test('case : visée d’abord, jamais deux fois de suite', async () => {
   const { Picker } = await import('../ui/gesture.js');
   const k = new Picker(), go = (aim, t, f = {}) => k.update(aim, f, t);
-  go('son', 0); go('son', 100, { start: true });
+  go('son', 0); go('son', 50, { start: true });
   assert.equal(go('son', 250, { click: true }), null, 'juste passé dessus');
   go('son', 1000, { start: true }); assert.equal(go('son', 1150, { click: true }), 'son');
   go('son', 2000, { start: true }); assert.equal(go('son', 2150, { click: true }), null);

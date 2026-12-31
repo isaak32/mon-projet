@@ -54,6 +54,7 @@ function setHome(on) { $('bilan').hidden = on; closeApps(); layout(); }
 let focusEnd = null;
 async function activate(button) {
   sphere.pulse();
+  if (!['bilan', 'focus', 'son'].includes(button.dataset.id)) say(`J'ouvre ${button.querySelector('span').textContent}…`); // l'app peut prendre un moment
   button.classList.add('ouvre');
   setTimeout(() => button.classList.remove('ouvre'), 500);
   try {
@@ -122,6 +123,7 @@ function drawApps() {
     b.append(icon, name);
     b.onclick = async () => {
       b.classList.add('ouvre');
+      say(`J'ouvre ${a.nom}…`);
       const r = await jarvis.ouvrir(a.path).catch(e => { console.error(e); return { message: `Je n'ai pas réussi à ouvrir ${a.nom}.` }; });
       closeApps();
       say(r.message);
@@ -301,7 +303,7 @@ function setAim(b) {
 function onHand(points, aspect, t) {
   const p = pointer.update(points ? readHand(points, aspect) : null, t);
   drawHand(p.active || p.arming ? points : null);
-  setStatus(p.active ? 'Vise une case ou la boule, puis pince et tiens.' : p.arming ? 'Garde la main levée…' : 'En veille. Lève la main ouverte pour commander.');
+  setStatus(p.active ? 'Vise une case ou la boule, puis touche tes doigts.' : p.arming ? 'Garde la main levée…' : 'En veille. Lève la main ouverte pour commander.');
   $('main').style.opacity = p.active ? 1 : 0.5;
   // Une main perdue un instant n'est pas une main levée : sinon Jarvis recouvrirait ce qu'elle vient d'ouvrir.
   if (p.active) { if (t - lastActive > 1500) jarvis.lever(); lastActive = t; }
@@ -335,7 +337,7 @@ async function startCamera() {
   const files = await FilesetResolver.forVisionTasks('/vision/wasm');
   const make = delegate => HandLandmarker.createFromOptions(files, {
     baseOptions: { modelAssetPath: '/vendor/hand_landmarker.task', delegate }, runningMode: 'VIDEO', numHands: 1,
-    minHandDetectionConfidence: 0.6, minHandPresenceConfidence: 0.6, minTrackingConfidence: 0.6
+    minHandDetectionConfidence: 0.5, minHandPresenceConfidence: 0.25, minTrackingConfidence: 0.25 // une main qui pince est moins reconnaissable : on la garde
   });
   let delegate = 'GPU', detector = await make(delegate).catch(() => make(delegate = 'CPU'));
   const video = document.createElement('video');
