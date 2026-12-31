@@ -145,6 +145,11 @@ test('voix : seulement si « Jarvis » est dit', () => {
   assert.equal(afterWake('Ouvre Discord, Jarvis.'), 'Ouvre Discord');
   assert.equal(afterWake('Été à Québec, Jarvis, où ça ?'), 'où ça ?');
 });
+test('voix : phrase coupée par une pause', () => {
+  const { unfinished } = require('../lib/commands');
+  for (const t of ['ouvre', 'Ouvre…', 'coupe le', "ouvre l'application"]) assert.ok(unfinished(t), t);
+  for (const t of ['ouvre Spotify', 'coupe le son', 'annule', 'quelle heure est-il']) assert.ok(!unfinished(t), t);
+});
 test('voix : commandes', () => {
   const { parse } = require('../lib/commands');
   const is = (t, o) => assert.deepEqual(parse(t, config), o, t);

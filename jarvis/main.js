@@ -6,7 +6,7 @@ const { pathToFileURL } = require('node:url');
 const { chooseDisplay, chooseWindowDisplay } = require('./lib/screen');
 const { frontmost } = require('./lib/frontmost');
 const A = require('./lib/activity');
-const { afterWake, parse } = require('./lib/commands');
+const { afterWake, parse, unfinished } = require('./lib/commands');
 const { listApps } = require('./lib/apps');
 const claude = require('./lib/claude');
 const config = require('./config.json');
@@ -220,13 +220,25 @@ function startEars() {
   ears.on('exit', code => { ears = null; earsReady = canSpeak = false; spoken(speech); idle(); if (code) { note(`Écoute arrêtée : ${code}`); setTimeout(startEars, 10000); } });
 }
 function say(text) { show(text); speak(text); }
+function done(text) { // une action faite : écrite, pas dite, et on réécoute tout de suite
+  if (text) show(text);
+  setTimeout(() => { if (!thinking && !waitingUntil && !isDeaf) idle(); }, 2000);
+}
+let begun = ''; // « Jarvis, ouvre… » suivi d'une pause : la suite complète la phrase
 async function heard(text) {
   if (isDeaf || thinking || state.micro === false) return;
   const waiting = waitingUntil && Date.now() < waitingUntil + 6000; // la phrase peut finir après le délai
-  const request = afterWake(text) ?? (waiting ? text : null);
-  if (request === null) return; // le mot « Jarvis » n'a pas été dit : on oublie la phrase
+  const called = afterWake(text);
+  if (called === null && !waiting) return; // le mot « Jarvis » n'a pas été dit : on oublie la phrase
+  if (called === null && /^(?:euh|heu|hum|hmm|mm+)[\s.,!?…]*$/i.test(text)) return; // une hésitation : on attend la suite
+  const request = called ?? `${begun} ${text}`.trim();
+  begun = '';
   waitingUntil = 0;
-  if (!request) { waitingUntil = Date.now() + 8000; return say('Oui ?'); }
+  if (!request || unfinished(request)) { // son nom seul : il écoute la suite sans rien dire
+    begun = request;
+    waitingUntil = Date.now() + 8000;
+    return status('attend');
+  }
   status('compris', request);
   let order = parse(request, config, apps);
   if (order.type === 'cherche') order = parse(request, config, await loadApps()); // peut-être une app tout juste installée
@@ -246,14 +258,13 @@ async function heard(text) {
     const results = [];
     for (const o of order.ordres || [order]) results.push(await open(o));
     win?.webContents.send('applis', null);
-    return say(`Oui. ${results.join(' ')}`);
+    return results.some(r => /n'a pas voulu|Je ne trouve plus/.test(r)) ? say(results.join(' ')) : done(results.join(' '));
   }
   if (order.type === 'case') {
     const r = await activate(order.id, order.want);
     win?.webContents.send('resultat', { id: order.id, ...r });
     if (order.id === 'bilan') return; // activate le lit déjà
-    if (order.id === 'son') return idle();
-    return say(`Oui. ${r.message}`);
+    return done();
   }
   thinking = true;
   status('reflechit', order.text);
@@ -348,7 +359,7 @@ app.whenReady().then(async () => {
   win.showInactive();
   loadApps().then(startEars);
   setInterval(loadApps, 10 * 60000);
-  setInterval(() => { if (waitingUntil && !isDeaf && Date.now() > waitingUntil + 6000) { waitingUntil = 0; idle(); } }, 1000);
+  setInterval(() => { if (waitingUntil && !isDeaf && Date.now() > waitingUntil + 6000) { waitingUntil = 0; begun = ''; idle(); } }, 1000);
 
   globalShortcut.register('CommandOrControl+Shift+J', toggle);
   if (mac) {

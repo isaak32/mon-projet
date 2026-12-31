@@ -99,4 +99,6 @@ function parse(request, config, apps = []) {
   if (alone) return alone;
   return { type: 'question', text: request };
 }
-module.exports = { afterWake, parse, find };
+// « ouvre », « coupe le » : la phrase n'est pas finie.
+const unfinished = text => /^(?:ouvre|ouvrir|lance|demarre|mets|va sur|coupe|remets|montre|affiche)(?: moi)?(?: (?:le|la|les|l'|mon|ma|mes|l'application|l'app))?$/.test(plain(text).replace(/[^a-z']+/g, ' ').trim());
+module.exports = { afterWake, parse, find, unfinished };

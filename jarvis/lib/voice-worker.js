@@ -13,7 +13,7 @@ const recognizer = new sherpa.OfflineRecognizer({
   decodingMethod: 'modified_beam_search', maxActivePaths: 4, hotwordsFile: words, hotwordsScore: 1.5
 });
 const vad = new sherpa.Vad({
-  sileroVad: { model: path.join(dir, 'silero_vad.onnx'), threshold: 0.5, minSilenceDuration: 0.55, minSpeechDuration: 0.25, maxSpeechDuration: 20, windowSize: 512 },
+  sileroVad: { model: path.join(dir, 'silero_vad.onnx'), threshold: 0.5, minSilenceDuration: 0.45, minSpeechDuration: 0.25, maxSpeechDuration: 20, windowSize: 512 },
   sampleRate: 16000, numThreads: 1
 }, 40);
 
