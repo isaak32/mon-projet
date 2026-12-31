@@ -23,7 +23,7 @@ let messageTimer, homeTimer;
 function say(text) {
   $('message').textContent = text;
   clearTimeout(messageTimer);
-  messageTimer = setTimeout(() => { $('message').textContent = ''; }, 12000);
+  messageTimer = setTimeout(() => { $('message').textContent = ''; }, Math.max(12000, text.length * 90));
 }
 function short(ms) {
   const m = Math.round(ms / 60000);
@@ -57,14 +57,16 @@ async function activate(button) {
   button.classList.add('ouvre');
   setTimeout(() => button.classList.remove('ouvre'), 500);
   try {
-    const r = await jarvis.activer(button.dataset.id);
-    if (r.bilan) { $('message').textContent = ''; showBilan(r.bilan); } else setHome(true);
-    if ('focusEnd' in r) { focusEnd = r.focusEnd; tick(); }
-    if (r.message) say(r.message);
+    show(await jarvis.activer(button.dataset.id));
   } catch (e) {
     console.error(e);
     say("Je n'ai pas réussi à ouvrir cette case.");
   }
+}
+function show(r) {
+    if (r.bilan) { $('message').textContent = ''; showBilan(r.bilan); } else setHome(true);
+    if ('focusEnd' in r) { focusEnd = r.focusEnd; tick(); }
+    if (r.message) say(r.message);
 }
 const { cases, seances, focusMinutes } = await jarvis.config();
 cases.forEach((c, i) => {
@@ -151,6 +153,62 @@ refresh().then(clock).catch(console.error);
 setInterval(() => refresh().catch(console.error), 20000);
 jarvis.onMessage(say);
 jarvis.onFocus(end => { focusEnd = end; tick(); });
+
+/* ---------- Voix ---------- */
+const VOICE = {
+  absente: 'Voix pas installée', demarre: 'La voix se prépare…', coupee: 'Micro coupé', prete: 'Dis « Jarvis »', attend: 'Je t’écoute…',
+  compris: t => `« ${t} »`, reflechit: t => `Je réfléchis : « ${t} »`
+};
+jarvis.onEcoute(({ etat, texte }) => {
+  const v = VOICE[etat];
+  $('micro').textContent = typeof v === 'function' ? v(texte) : v;
+  $('micro').classList.toggle('vif', ['attend', 'compris', 'reflechit'].includes(etat));
+  if (['compris', 'attend'].includes(etat)) sphere.pulse();
+});
+jarvis.onResultat(show);
+// La voix de Jarvis : jouée ici pour que la boule bouge au vrai son.
+const out = new AudioContext(), entry = out.createGain(), meter = out.createAnalyser();
+{
+  const low = out.createBiquadFilter(), clear = out.createBiquadFilter(), room = out.createConvolver(), wet = out.createGain();
+  low.type = 'highpass'; low.frequency.value = 70;
+  clear.type = 'peaking'; clear.frequency.value = 3200; clear.gain.value = 2.5;
+  const n = out.sampleRate * 0.35, tail = out.createBuffer(2, n, out.sampleRate); // très légère résonance de salle
+  for (let c = 0; c < 2; c++) { const d = tail.getChannelData(c); for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, 4); }
+  room.buffer = tail; wet.gain.value = 0.12;
+  entry.connect(low).connect(clear);
+  clear.connect(out.destination); clear.connect(meter); clear.connect(room).connect(wet).connect(out.destination);
+  meter.fftSize = 512;
+}
+let playing = [], playAt = 0;
+function hush() { for (const s of playing) { s.onended = null; s.stop(); } playing = []; playAt = 0; sphere.speak(false); }
+jarvis.onTaire(hush);
+jarvis.onParole(({ id, samples, sampleRate, done }) => {
+  if (done) { const wait = Math.max(0, playAt - out.currentTime) * 1000; setTimeout(() => jarvis.fini(id), wait + 100); return; }
+  const buffer = out.createBuffer(1, samples.length, sampleRate), source = out.createBufferSource();
+  buffer.copyToChannel(samples, 0);
+  source.buffer = buffer;
+  source.connect(entry);
+  playAt = Math.max(playAt, out.currentTime + 0.05);
+  source.start(playAt);
+  playAt += buffer.duration + 0.12;
+  playing.push(source);
+  source.onended = () => { playing = playing.filter(s => s !== source); if (!playing.length) sphere.speak(false); };
+  sphere.speak(() => { meter.getFloatTimeDomainData(wave); let e = 0; for (const v of wave) e += v * v; return Math.min(1, Math.sqrt(e / wave.length) * 6); });
+});
+const wave = new Float32Array(meter.fftSize);
+async function startMicro() {
+  const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+  const audio = new AudioContext({ sampleRate: 16000 });
+  await audio.audioWorklet.addModule('micro.js');
+  const node = new AudioWorkletNode(audio, 'micro', { numberOfOutputs: 0 });
+  node.port.onmessage = e => jarvis.audio(e.data);
+  audio.createMediaStreamSource(stream).connect(node);
+  stream.getAudioTracks()[0].onended = () => { audio.close(); retryMicro(); };
+}
+function retryMicro() {
+  setTimeout(() => startMicro().catch(retryMicro), 5000);
+}
+startMicro().catch(e => { console.error(e); $('micro').textContent = e.name === 'NotAllowedError' ? 'Micro refusé dans les réglages du Mac' : 'Aucun micro'; retryMicro(); });
 
 /* ---------- Main ---------- */
 const BONES = [[0, 1], [1, 2], [2, 3], [3, 4], [0, 5], [5, 6], [6, 7], [7, 8], [5, 9], [9, 10], [10, 11], [11, 12], [9, 13], [13, 14], [14, 15], [15, 16], [13, 17], [0, 17], [17, 18], [18, 19], [19, 20]];

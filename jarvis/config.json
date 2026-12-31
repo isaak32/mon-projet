@@ -3,10 +3,10 @@
     { "id": "tradingview", "nom": "TradingView", "icone": "chandeliers", "app": "TradingView", "url": "https://www.tradingview.com/chart/" },
     { "id": "discord", "nom": "Discord", "icone": "bulle", "app": "Discord", "url": "https://discord.com/app" },
     { "id": "claude", "nom": "Claude", "icone": "etoile", "app": "Claude", "url": "https://claude.ai" },
-    { "id": "musique", "nom": "Spotify", "icone": "note", "url": "https://open.spotify.com" },
+    { "id": "musique", "nom": "Spotify", "icone": "note", "url": "https://open.spotify.com", "alias": ["musique", "ma musique", "de la musique"] },
     { "id": "bilan", "nom": "Bilan du jour", "icone": "barres", "action": "bilan" },
     { "id": "focus", "nom": "Focus 25 min", "icone": "cible", "action": "focus" },
-    { "id": "calendrier", "nom": "Calendrier", "icone": "calendrier", "app": "Calendar", "url": "https://calendar.google.com" },
+    { "id": "calendrier", "nom": "Calendrier", "icone": "calendrier", "app": "Calendar", "url": "https://calendar.google.com", "alias": ["agenda"] },
     { "id": "son", "nom": "Couper le son", "icone": "son", "action": "son" }
   ],
   "navigateur": "Safari",
@@ -17,7 +17,13 @@
   ],
   "focusMinutes": 25,
   "inactiviteSecondes": 300,
-  "voix": ["Amélie", "Thomas"],
+  "voixJarvis": [
+    { "id": 6, "nom": "Voix 1, grave et posée" },
+    { "id": 9, "nom": "Voix 2, grave et expressive" },
+    { "id": 7, "nom": "Voix 3, calme" },
+    { "id": 8, "nom": "Voix 4, plus légère" }
+  ],
+  "voixMac": ["Thomas", "Amélie"],
   "sites": {
     "tradingview.com": "TradingView",
     "discord.com": "Discord",

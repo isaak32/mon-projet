@@ -1,4 +1,4 @@
-const { app, BrowserWindow, Menu, Tray, globalShortcut, ipcMain, nativeImage, net, powerMonitor, protocol, screen, session, shell, systemPreferences } = require('electron');
+const { app, BrowserWindow, Menu, Tray, globalShortcut, ipcMain, nativeImage, net, powerMonitor, protocol, screen, session, shell, systemPreferences, utilityProcess } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs');
 const { execFile } = require('node:child_process');
@@ -6,6 +6,8 @@ const { pathToFileURL } = require('node:url');
 const { chooseDisplay, chooseWindowDisplay } = require('./lib/screen');
 const { frontmost } = require('./lib/frontmost');
 const A = require('./lib/activity');
+const { afterWake, parse } = require('./lib/commands');
+const claude = require('./lib/claude');
 const config = require('./config.json');
 
 const mac = process.platform === 'darwin';
@@ -49,19 +51,32 @@ async function sample() {
   } finally { busy = false; }
 }
 
-/* ---------- Voix : seulement quand on demande le bilan ---------- */
+/* ---------- Voix : seulement en réponse à une demande ---------- */
+let speech = 0, speechGuard = null; // numéro de la phrase en cours
+const speaker = () => config.voixJarvis.find(v => v.id === state.voix) || config.voixJarvis[0];
 function speak(text) {
-  if (!mac) return;
-  voice?.kill();
+  deaf(true); // Jarvis ne s'écoute pas parler
+  const id = ++speech;
+  clearTimeout(speechGuard);
+  speechGuard = setTimeout(() => spoken(id), 120000);
+  win?.webContents.send('taire');
+  if (canSpeak) return ears.postMessage({ say: text, id, sid: speaker().id });
+  if (!mac) return spoken(id);
+  voice?.kill(); // voix du Mac, tant que celle de Jarvis n'est pas installée
   const attempt = names => {
-    const args = names.length ? ['-v', names[0], '--', text] : ['--', text];
-    const child = voice = execFile('/usr/bin/say', args, err => {
-      if (voice === child) win?.webContents.send('voix', false);
-      if (err && !child.killed && names.length) attempt(names.slice(1));
+    const child = voice = execFile('/usr/bin/say', names.length ? ['-v', names[0], '--', text] : ['--', text], err => {
+      if (err && !child.killed && names.length) return attempt(names.slice(1));
+      spoken(id);
     });
     win?.webContents.send('voix', true);
   };
-  attempt(config.voix);
+  attempt(config.voixMac);
+}
+function spoken(id) {
+  if (id !== speech) return; // une phrase plus récente a pris la place
+  clearTimeout(speechGuard);
+  win?.webContents.send('voix', false);
+  deaf(false);
 }
 function show(text) { win?.webContents.send('message', text); }
 
@@ -88,7 +103,7 @@ async function openTile(tile) {
   await openSite(tile.url);
 }
 let focusTimer = null, focusEnd = null;
-async function activate(id) {
+async function activate(id, want) { // want : état voulu, pour les demandes vocales ; sinon on bascule
   const tile = config.cases.find(c => c.id === id);
   if (!tile) return {};
   if (tile.action === 'bilan') {
@@ -99,6 +114,8 @@ async function activate(id) {
     return { bilan };
   }
   if (tile.action === 'focus') {
+    if (want === false && !focusTimer) return { focusEnd, message: "Il n'y a pas de focus en cours." };
+    if (want === true && focusTimer) return { focusEnd, message: 'Le focus est déjà en cours.' };
     if (focusTimer) {
       clearTimeout(focusTimer); focusTimer = focusEnd = null;
       return { focusEnd, message: 'Focus arrêté.' };
@@ -116,7 +133,7 @@ async function activate(id) {
   }
   if (tile.action === 'son') {
     if (!mac) return { message: 'Disponible sur Mac seulement.' };
-    const muted = await exec('/usr/bin/osascript', ['-e', 'set m to not (output muted of (get volume settings))', '-e', 'set volume output muted m', '-e', 'return m']);
+    const muted = await exec('/usr/bin/osascript', ['-e', want === undefined ? 'set m to not (output muted of (get volume settings))' : `set m to ${want}`, '-e', 'set volume output muted m', '-e', 'return m']);
     return { message: muted === 'true' ? 'Son coupé.' : 'Son rétabli.' };
   }
   await openTile(tile);
@@ -130,6 +147,68 @@ function dayView() {
   const parCase = {};
   for (const c of config.cases) if (!c.action) parCase[c.id] = (temps[c.nom] || 0) + (c.app && c.app !== c.nom ? temps[c.app] || 0 : 0);
   return { segments: A.timeline(d.segments, config), parCase, travail: A.summarize(d, config).travail, focus: d.focus || 0, focusEnd };
+}
+
+/* ---------- Écoute : « Jarvis », puis une commande ou une question ---------- */
+let ears = null, earsReady = false, canSpeak = false, isDeaf = false, deafTimer = null, waitingUntil = 0, thinking = false;
+const status = (etat, texte) => win?.webContents.send('ecoute', { etat, texte });
+const idle = () => status(!ears ? 'absente' : !earsReady ? 'demarre' : state.micro === false ? 'coupee' : 'prete');
+function deaf(on) {
+  clearTimeout(deafTimer);
+  if (on) { isDeaf = true; ears?.postMessage('reset'); return; }
+  deafTimer = setTimeout(() => {
+    isDeaf = false;
+    ears?.postMessage('reset');
+    if (waitingUntil) { waitingUntil = Date.now() + 8000; status('attend'); } else if (!thinking) idle();
+  }, 350);
+}
+function startEars() {
+  const dir = process.env.JARVIS_MODELES || file('modeles');
+  if (!fs.existsSync(path.join(dir, 'parakeet/tokens.txt')) || !fs.existsSync(path.join(dir, 'silero_vad.onnx'))) return idle();
+  ears = utilityProcess.fork(path.join(__dirname, 'lib/voice-worker.js'), [dir], { serviceName: 'Jarvis écoute' });
+  idle();
+  ears.on('message', m => {
+    if (m.ready) { earsReady = true; canSpeak = m.canSpeak; idle(); }
+    else if (m.samples || m.done) win?.webContents.send('parole', m);
+    else if (m.text) heard(m.text).catch(e => { note(`Voix : ${e.message}`); thinking = false; idle(); });
+  });
+  ears.on('exit', code => { ears = null; earsReady = canSpeak = false; spoken(speech); idle(); if (code) { note(`Écoute arrêtée : ${code}`); setTimeout(startEars, 10000); } });
+}
+function say(text) { show(text); speak(text); }
+async function heard(text) {
+  if (isDeaf || thinking || state.micro === false) return;
+  const waiting = waitingUntil && Date.now() < waitingUntil + 6000; // la phrase peut finir après le délai
+  const request = afterWake(text) ?? (waiting ? text : null);
+  if (request === null) return; // le mot « Jarvis » n'a pas été dit : on oublie la phrase
+  waitingUntil = 0;
+  if (!request) { waitingUntil = Date.now() + 8000; return say('Oui ?'); }
+  status('compris', request);
+  const order = parse(request, config);
+  if (order.type === 'rien') return idle();
+  if (order.type === 'heure') return say(`Il est ${new Date().toLocaleTimeString('fr-CA', { hour: 'numeric', minute: '2-digit' })}.`);
+  if (order.type === 'fenetre') { if (win.isVisible() !== order.show) toggle(); return idle(); }
+  if (order.type === 'app') {
+    win.setAlwaysOnTop(false);
+    try { await exec('/usr/bin/open', ['-a', order.nom]); return say(`Oui, j'ouvre ${order.nom}.`); } catch { raise(); return say(`Je n'ai pas trouvé ${order.nom} sur ton Mac.`); }
+  }
+  if (order.type === 'case') {
+    const r = await activate(order.id, order.want);
+    win?.webContents.send('resultat', { id: order.id, ...r });
+    if (order.id === 'bilan') return; // activate le lit déjà
+    if (order.id === 'son') return idle();
+    return say(`Oui. ${r.message}`);
+  }
+  thinking = true;
+  status('reflechit', order.text);
+  try {
+    const answer = await claude.ask(order.text, { cwd: file('claude') });
+    thinking = false;
+    say(answer.replace(/[*_#`]/g, '').slice(0, 1200));
+  } catch (e) {
+    thinking = false;
+    note(`Claude : ${e.message}`);
+    say(e.code === 'absent' ? 'Pour répondre aux questions, il me faut Claude Code sur ton Mac.' : e.code === 'connexion' ? 'Il faut d’abord connecter ton compte Claude dans le Terminal.' : "Je n'ai pas réussi à joindre Claude.");
+  }
 }
 
 /* ---------- Fenêtre ---------- */
@@ -172,13 +251,13 @@ app.whenReady().then(async () => {
   today();
   protocol.handle('jarvis', serve);
   const mine = url => (url || '').startsWith(ORIGIN);
-  session.defaultSession.setPermissionRequestHandler((wc, perm, done, d) => done(perm === 'media' && mine(d.requestingUrl) && !(d.mediaTypes || []).includes('audio')));
+  session.defaultSession.setPermissionRequestHandler((wc, perm, done, d) => done(perm === 'media' && mine(d.requestingUrl)));
   session.defaultSession.setPermissionCheckHandler((wc, perm, origin) => perm === 'media' && mine(origin));
 
   win = new BrowserWindow({
     show: false, frame: false, resizable: false, movable: false, fullscreenable: false, hasShadow: false,
     backgroundColor: '#000000', title: 'Jarvis',
-    webPreferences: { preload: path.join(__dirname, 'preload.js'), backgroundThrottling: false }
+    webPreferences: { preload: path.join(__dirname, 'preload.js'), backgroundThrottling: false, autoplayPolicy: 'no-user-gesture-required' }
   });
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   win.webContents.on('will-navigate', e => e.preventDefault());
@@ -190,11 +269,15 @@ app.whenReady().then(async () => {
 
   ipcMain.handle('config', () => ({ cases: config.cases.map(({ id, nom, icone }) => ({ id, nom, icone })), seances: config.seances, focusMinutes: config.focusMinutes }));
   ipcMain.on('lever', raise);
+  ipcMain.on('fini', (e, id) => spoken(id));
+  ipcMain.on('audio', (e, samples) => { if (earsReady && !isDeaf && state.micro !== false) ears.postMessage(samples); });
   ipcMain.handle('jour', dayView);
   ipcMain.handle('activer', (e, id) => activate(id));
-  if (mac) await systemPreferences.askForMediaAccess('camera');
+  if (mac) { await systemPreferences.askForMediaAccess('camera'); await systemPreferences.askForMediaAccess('microphone'); }
   await win.loadURL(`${ORIGIN}/ui/index.html`);
   win.showInactive();
+  startEars();
+  setInterval(() => { if (waitingUntil && !isDeaf && Date.now() > waitingUntil + 6000) { waitingUntil = 0; idle(); } }, 1000);
 
   globalShortcut.register('CommandOrControl+Shift+J', toggle);
   if (mac) {
@@ -203,6 +286,8 @@ app.whenReady().then(async () => {
     tray.setContextMenu(Menu.buildFromTemplate([
       { label: 'Afficher ou masquer', accelerator: 'Cmd+Shift+J', click: toggle },
       { label: "Changer d'écran", click: nextDisplay },
+      { label: 'Écouter « Jarvis »', type: 'checkbox', checked: state.micro !== false, click: item => { state.micro = item.checked; writeJson('etat.json', state); ears?.postMessage('reset'); idle(); } },
+      { label: 'Voix de Jarvis', submenu: config.voixJarvis.map(v => ({ label: v.nom, type: 'radio', checked: v === speaker(), click: () => { state.voix = v.id; writeJson('etat.json', state); speak('Voici ma voix. À ton service.'); } })) },
       { type: 'separator' },
       { label: 'Quitter Jarvis', click: () => app.quit() }
     ]));
@@ -215,4 +300,4 @@ app.whenReady().then(async () => {
   show(`${h >= 5 && h < 18 ? 'Bonjour' : 'Bonsoir'}. Jarvis est en ligne.`);
 });
 app.on('window-all-closed', () => app.quit());
-app.on('before-quit', () => { voice?.kill(); if (key) saveDay(); });
+app.on('before-quit', () => { voice?.kill(); ears?.kill(); if (key) saveDay(); });

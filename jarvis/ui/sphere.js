@@ -228,7 +228,7 @@ export function createSphere(canvas) {
     for (const k of ['x', 'y', 'r']) view[k] += (goal[k] - view[k]) * near(5);
     frameCamera();
     if (!calm) time.value += dt;
-    energy += ((speaking ? 0.55 + 0.45 * Math.sin(t / 90) * Math.sin(t / 37) : 0) - energy) * near(7);
+    energy += ((typeof speaking === 'function' ? speaking() : speaking ? 0.55 + 0.45 * Math.sin(t / 90) * Math.sin(t / 37) : 0) - energy) * near(14);
     energyU.value = energy;
     wave.value += dt * 0.9;
     kick *= Math.exp(-dt * 3);

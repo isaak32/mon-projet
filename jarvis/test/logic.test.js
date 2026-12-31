@@ -135,3 +135,31 @@ test('cadran : morceaux voisins réunis', () => {
   const r = A.timeline([s('TradingView', 0, 30), s('Claude', 30, 60), s('YouTube', 60, 90)], config);
   assert.deepEqual(r, [{ type: 'travail', start: 9, end: 10 }, { type: 'autre', start: 10, end: 10.5 }]);
 });
+test('voix : seulement si « Jarvis » est dit', () => {
+  const { afterWake } = require('../lib/commands');
+  assert.equal(afterWake("J'arrive dans cinq minutes, attends-moi."), null);
+  assert.equal(afterWake('On a mangé chez Gervais hier soir.'), null);
+  assert.equal(afterWake('Ouvre Spotify.'), null);
+  for (const t of ['Jarvis.', 'Salut Jarvi !', 'Hey, Jarvis', 'Bonjour Jarvisse.']) assert.equal(afterWake(t), '', t);
+  assert.equal(afterWake('Hey Jarvi, ouvre Spotify.'), 'ouvre Spotify');
+  assert.equal(afterWake('Ouvre Discord, Jarvis.'), 'Ouvre Discord');
+  assert.equal(afterWake('Été à Québec, Jarvis, où ça ?'), 'où ça ?');
+});
+test('voix : commandes', () => {
+  const { parse } = require('../lib/commands');
+  const is = (t, o) => assert.deepEqual(parse(t, config), o, t);
+  is('ouvre Spotify', { type: 'case', id: 'musique' });
+  is("ouvre Trading View s'il te plaît", { type: 'case', id: 'tradingview' });
+  is('mets de la musique', { type: 'case', id: 'musique' });
+  is('peux-tu ouvrir mon calendrier ?', { type: 'case', id: 'calendrier' });
+  is('coupe le son', { type: 'case', id: 'son', want: true });
+  is('remets le son', { type: 'case', id: 'son', want: false });
+  is('lance un focus', { type: 'case', id: 'focus', want: true });
+  is('arrête le focus', { type: 'case', id: 'focus', want: false });
+  is('donne-moi mon bilan de la journée', { type: 'case', id: 'bilan' });
+  is('quelle heure est-il ?', { type: 'heure' });
+  is('Ouvre Final Cut Pro.', { type: 'app', nom: 'Final Cut Pro' });
+  is("c'est quoi la capitale de l'Australie ?", { type: 'question', text: "c'est quoi la capitale de l'Australie ?" });
+  is('quelle heure est-il à Tokyo ?', { type: 'question', text: 'quelle heure est-il à Tokyo ?' });
+  is('annule', { type: 'rien' });
+});
