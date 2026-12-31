@@ -75,18 +75,26 @@ function parse(request, config, apps = []) {
   if (/\b(?:remets?|remettre|active|rallume|retablis)\b.*\bson\b/.test(p)) return { type: 'case', id: 'son', want: false };
   if (/\b(?:arrete|stoppe|annule|termine)\b.*\bfocus\b/.test(p)) return { type: 'case', id: 'focus', want: false };
   if (/\b(?:lance|demarre|commence|pars|mets|active|ouvre|fais)\b.*\bfocus\b|^focus$/.test(p)) return { type: 'case', id: 'focus', want: true };
-  if (/quelle heure/.test(p) && !/ (?:a|au|en) [a-z]{3,}/.test(p.replace(/.*quelle heure/, ''))) return { type: 'heure' };
+  if (/^(?:il est )?(?:c'est )?quelle heure(?: (?:est il|il est|qu'il est|il est rendu|est il rendu))?(?: la| maintenant)?$|^(?:dis moi|donne moi) l'heure$/.test(p)) return { type: 'heure' };
   if (/^(?:cache|masque) toi/.test(p)) return { type: 'fenetre', show: false };
   if (/^(?:montre|affiche) toi/.test(p)) return { type: 'fenetre', show: true };
-  if (/^(?:(?:ouvre|montre|affiche)(?: moi)? )?(?:toutes )?(?:les |mes )?(?:toutes (?:les |mes )?)?(?:applications|applis|apps)(?: du mac)?$/.test(p)) return { type: 'applis', pas: 0 };
+  // Peu importe la tournure (« je voudrais ouvrir… », « es-tu capable d'ouvrir… ») : on repart du verbe.
+  // Sauf une vraie question : « à quelle heure ouvre la bourse », « comment ouvrir un compte ».
+  const verb = /^(.+?[ ,'])(ouvr(?:e|es|ez|ir)|ouvert|ouverture)(?= )/.exec(p);
+  if (verb && !/\b(?:quand|quel|quelle|heure|pourquoi|comment|ou|qui|quoi|combien|pas|marche|bourse|si|faut)\b/.test(verb[1])) {
+    const order = parse('ouvre' + text.slice(verb[0].length), config, apps);
+    if (order.type !== 'question') return order;
+  }
+  if (/^(?:ouvr(?:e|es|ez|ir)|montre|affiche)(?: moi)? (?:tout|une (?:application|appli|app)|des (?:applications|applis|apps))$/.test(p)) return { type: 'applis', pas: 0 };
+  if (/^(?:(?:ouvr(?:e|es|ez|ir)|montre|affiche)(?: moi)? )?(?:toutes )?(?:les |mes )?(?:toutes (?:les |mes )?)?(?:applications|applis|apps)(?: du mac)?$/.test(p)) return { type: 'applis', pas: 0 };
   if (/^(?:page |la page )?(?:suivante?|prochaine)(?: page)?$/.test(p)) return { type: 'applis', pas: 1 };
   if (/^(?:page |la page )?precedente?$/.test(p)) return { type: 'applis', pas: -1 };
   if (/^(?:retour|reviens|accueil|ferme (?:les|mes) (?:applications|applis|apps))$/.test(p)) return { type: 'accueil' };
-  const m = /^(?:et |alors |donc )?(?:de |d'|m'|me |moi )?(ouvre|ouvres|ouvrez|ouvrir|lance|lances|lancer|demarre|demarrer|pars|partir|mets|met|mettre|va sur|aller sur|montre|affiche)(?: moi| nous)? (.+)$/.exec(p);
+  const m = /^(?:et |alors |donc )?(?:de |d'|m'|me |moi )?(ouvre|ouvres|ouvrez|ouvrir|ouvert|ouverture|remets|joue|lance|lances|lancer|demarre|demarrer|pars|partir|mets|met|mettre|va sur|aller sur|montre|affiche)(?:(?: moi| nous| toi| donc| ca| de)(?= ))* (.+)$/.exec(p);
   if (m) {
-    const name = m[2].replace(/ (?:sur|dans) (?:safari|internet|mon (?:mac|ordi|ordinateur)|l'ordi(?:nateur)?)$/, '');
+    const name = m[2].replace(/ (?:maintenant|tout de suite|pour moi)$/, '').replace(/ (?:sur|dans) (?:safari|internet|mon (?:mac|ordi|ordinateur)|l'ordi(?:nateur)?)$/, '');
     const said = text.slice(text.length - m[2].length).slice(0, name.length).replace(ARTICLE, '').replace(KIND, '');
-    const sure = /^(?:ouvr|lance|demarre)/.test(m[1]); // « mets du jazz » peut être une question, « ouvre » non
+    const sure = /^(?:ouv|lance|demarre)/.test(m[1]); // « mets du jazz » peut être une question, « ouvre » non
     const found = findAll(said, config, apps, sure ? Infinity : 2);
     if (found) return found;
     if (sure) return { type: 'cherche', nom: said, web: name !== m[2] || /\b(?:site|page) /.test(m[2]) };

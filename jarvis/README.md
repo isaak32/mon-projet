@@ -22,7 +22,7 @@ curl -fsSL https://raw.githubusercontent.com/isaak32/mon-projet/claude/brave-dij
 - Les cases, les sites et ce qui compte comme du travail sont dans `config.json`.
 - Si une case ne s'ouvre pas, la raison est notée dans `~/Library/Application Support/Jarvis/erreurs.log`.
 
-Les images de la caméra et le son du micro sont analysés sur le Mac, sans être enregistrés ni envoyés. Seul le texte des questions posées à Jarvis part vers Claude. Le temps par application reste sur le Mac, dans `~/Library/Application Support/Jarvis/activite`. Pour les navigateurs, seul le nom du site est gardé.
+Les images de la caméra et le son du micro sont analysés sur le Mac, sans être enregistrés ni envoyés. Seuls le texte des questions posées à Jarvis et le nom des applications installées partent vers Claude, pour qu'il puisse ouvrir la bonne. Le temps par application reste sur le Mac, dans `~/Library/Application Support/Jarvis/activite`. Pour les navigateurs, seul le nom du site est gardé.
 
 Le logo et le signe Elave appartiennent à Elave.
 

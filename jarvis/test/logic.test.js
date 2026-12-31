@@ -162,7 +162,7 @@ test('voix : commandes', () => {
   is('lance un focus', { type: 'case', id: 'focus', want: true });
   is('arrête le focus', { type: 'case', id: 'focus', want: false });
   is('donne-moi mon bilan de la journée', { type: 'case', id: 'bilan' });
-  is('quelle heure est-il ?', { type: 'heure' });
+  for (const t of ['quelle heure est-il ?', 'il est quelle heure', "donne-moi l'heure"]) is(t, { type: 'heure' });
   is("c'est quoi la capitale de l'Australie ?", { type: 'question', text: "c'est quoi la capitale de l'Australie ?" });
   is('quelle heure est-il à Tokyo ?', { type: 'question', text: 'quelle heure est-il à Tokyo ?' });
   is('annule', { type: 'rien' });
@@ -189,4 +189,18 @@ test('voix : ouvre toutes les applications', () => {
   assert.equal(parse('montre-moi toutes mes applications', config, apps).type, 'applis');
   assert.equal(parse('page suivante', config, apps).pas, 1);
   assert.equal(parse('comment prendre des notes ?', config, apps).type, 'question');
+});
+test('voix : ouvre, peu importe la tournure', () => {
+  const { parse } = require('../lib/commands');
+  const apps = ['Notes', 'Google Chrome'].map(nom => ({ nom, path: nom, noms: [nom] }));
+  for (const t of ['je voudrais ouvrir Notes', 'es-tu capable d\'ouvrir Notes ?', 'tu peux-tu ouvrir Notes', 'j\'aimerais ça que tu ouvres Notes', 'OK, ouvre Notes', 'là ouvre Notes', 'va ouvrir Notes', 'ouvert Notes', 'ouvre-moi donc Notes s\'il te plaît', 'écoute, ouvre Notes', 'ouvre Notes tout de suite'])
+    assert.equal(parse(t, config, apps).nom, 'Notes', t);
+  for (const t of ["es-tu capable d'ouvrir les applications ?", 'ouvre tout', 'ouvre une application', 'est-ce que tu peux ouvrir les applications']) assert.equal(parse(t, config, apps).type, 'applis', t);
+  for (const t of ['à quelle heure ouvre la bourse ?', 'comment ouvrir un compte ?', 'quand ouvre le marché de Londres ?', 'pourquoi ouvrir une position ?']) assert.equal(parse(t, config, apps).type, 'question', t);
+});
+test('ordres donnés par Claude', () => {
+  const { orders } = require('../lib/claude');
+  assert.deepEqual(orders('OUVRIR: Notes\nOUVRIR: Discord'), ['ouvre Notes', 'ouvre Discord']);
+  assert.deepEqual(orders('SON: couper'), ['coupe le son']);
+  assert.equal(orders('La capitale est Canberra.'), null);
 });

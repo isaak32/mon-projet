@@ -240,21 +240,24 @@ async function heard(text) {
     return status('attend');
   }
   status('compris', request);
-  let order = parse(request, config, apps);
+  await obey(parse(request, config, apps), request);
+}
+function notFound(nom) { // pas sûr du nom : on montre tout et on réécoute, sans deviner
+  if (!win.isVisible()) toggle();
+  raise();
+  win.webContents.send('applis', 0);
+  waitingUntil = Date.now() + 8000;
+  return say(`Je n'ai pas trouvé ${nom}. Redis-moi le nom, ou choisis avec ton doigt.`);
+}
+async function obey(order, request, fromClaude) {
   if (order.type === 'cherche') order = parse(request, config, await loadApps()); // peut-être une app tout juste installée
   if (order.type === 'applis') { if (!win.isVisible()) toggle(); raise(); win.webContents.send('applis', order.pas); return idle(); }
   if (order.type === 'accueil') { win.webContents.send('applis', null); return idle(); }
   if (order.type === 'rien') return idle();
   if (order.type === 'heure') return say(`Il est ${new Date().toLocaleTimeString('fr-CA', { hour: 'numeric', minute: '2-digit' })}.`);
   if (order.type === 'fenetre') { if (win.isVisible() !== order.show) toggle(); return idle(); }
-  if (order.type === 'cherche' && !order.web) { // pas sûr du nom : on montre tout et on réécoute, sans deviner
-    if (!win.isVisible()) toggle();
-    raise();
-    win.webContents.send('applis', 0);
-    waitingUntil = Date.now() + 8000;
-    return say(`Je n'ai pas trouvé ${order.nom}. Redis-moi le nom, ou choisis avec ton doigt.`);
-  }
-  if (['app', 'site', 'plusieurs', 'cherche'].includes(order.type)) {
+  const unsure = order.type === 'cherche' && !order.web && !fromClaude; // nom inconnu : Claude le reconnaît souvent dans la liste
+  if (!unsure && ['app', 'site', 'plusieurs', 'cherche'].includes(order.type)) {
     const results = [];
     for (const o of order.ordres || [order]) results.push(await open(o));
     win?.webContents.send('applis', null);
@@ -266,15 +269,20 @@ async function heard(text) {
     if (order.id === 'bilan') return; // activate le lit déjà
     return done();
   }
+  if (fromClaude) return done();
   thinking = true;
-  status('reflechit', order.text);
+  status('reflechit', request);
   try {
-    const answer = await claude.ask(order.text, { cwd: file('claude') });
+    const answer = await claude.ask(request, { cwd: file('claude'), apps: apps.map(a => a.nom) });
     thinking = false;
+    const todo = claude.orders(answer);
+    if (unsure && !todo) return notFound(order.nom);
+    if (todo) { for (const phrase of todo.slice(0, 5)) await obey(parse(phrase, config, apps), phrase, true); return; }
     say(answer.replace(/[*_#`]/g, '').slice(0, 1200));
   } catch (e) {
     thinking = false;
     note(`Claude : ${e.message}`);
+    if (unsure) return notFound(order.nom);
     say(e.code === 'absent' ? 'Pour répondre aux questions, il me faut Claude Code sur ton Mac.' : e.code === 'connexion' ? 'Il faut d’abord connecter ton compte Claude dans le Terminal.' : "Je n'ai pas réussi à joindre Claude.");
   }
 }

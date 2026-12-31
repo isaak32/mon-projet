@@ -11,14 +11,31 @@ Réponds en français québécois naturel, en tutoyant, en une à trois phrases 
 Pas de listes, pas de Markdown, pas d'adresses web, pas d'emoji. Écris les symboles en mots.
 La question vient d'une reconnaissance vocale : devine les mots mal transcrits. Si elle n'a pas de sens, demande de répéter.
 Cherche sur le web pour ce qui change (prix, nouvelles, météo, résultats). N'invente jamais un chiffre ou un cours de marché.
-Tu ne peux rien faire sur l'ordinateur toi-même : si on te demande une action, dis que tu ne sais pas encore la faire.`;
+Tu peux agir sur le Mac. Si on te le demande, réponds SEULEMENT par une de ces lignes, sans rien d'autre :
+OUVRIR: nom de l'application ou du site (une ligne par chose à ouvrir ; choisis dans la liste des applications installées quand elle s'y trouve, même si le nom est mal transcrit)
+APPLICATIONS (pour montrer toutes les applications)
+SON: couper ou SON: remettre
+FOCUS: lancer ou FOCUS: arrêter
+BILAN
+Tu sais donc ouvrir toutes les applications : ne dis jamais le contraire. Pour une autre action, dis simplement que tu ne sais pas encore la faire.`;
+
+// Les ordres que Claude peut donner, traduits en phrases que Jarvis comprend déjà. null : c'est une vraie réponse.
+function orders(answer) {
+  const lines = answer.split('\n').map(l => l.replace(/[*`]/g, '').trim()).filter(Boolean);
+  const say = lines.map(l => {
+    const open = /^OUVRIR\s*:\s*(.+)$/.exec(l);
+    if (open) return `ouvre ${open[1]}`;
+    return { APPLICATIONS: 'montre les applications', BILAN: 'bilan', 'SON:COUPER': 'coupe le son', 'SON:REMETTRE': 'remets le son', 'FOCUS:LANCER': 'lance un focus', 'FOCUS:ARRÊTER': 'arrête le focus' }[l.replace(/\s/g, '').toUpperCase()];
+  });
+  return say.length && say.every(Boolean) ? say : null;
+}
 
 let history = [];
-function ask(question, { cwd, bin = findClaude(), now = Date.now() }) {
+function ask(question, { cwd, apps = [], bin = findClaude(), now = Date.now() }) {
   if (!bin) return Promise.reject(Object.assign(new Error('Claude Code absent'), { code: 'absent' }));
   history = history.filter(h => now - h.t < 10 * 60000).slice(-6);
   const past = history.map(h => `Question : ${h.q}\nTa réponse : ${h.a}`).join('\n\n');
-  const prompt = `Nous sommes le ${new Date(now).toLocaleString('fr-CA', { dateStyle: 'full', timeStyle: 'short' })}.\n\n${past ? `Échanges précédents :\n${past}\n\n` : ''}Question : ${question}`;
+  const prompt = `Nous sommes le ${new Date(now).toLocaleString('fr-CA', { dateStyle: 'full', timeStyle: 'short' })}.\n\n${past ? `Échanges précédents :\n${past}\n\n` : ''}${apps.length ? `Applications installées : ${apps.join(', ')}\n\n` : ''}Question : ${question}`;
   fs.mkdirSync(cwd, { recursive: true });
   return new Promise((ok, no) => {
     const child = spawn(bin, ['-p', '--system-prompt', SYSTEM, '--tools', 'WebSearch', '--allowedTools', 'WebSearch', '--strict-mcp-config', '--setting-sources', '', '--no-session-persistence', '--effort', 'low'], {
@@ -37,4 +54,4 @@ function ask(question, { cwd, bin = findClaude(), now = Date.now() }) {
     child.stdin.end(prompt);
   });
 }
-module.exports = { ask, findClaude };
+module.exports = { ask, orders, findClaude };
