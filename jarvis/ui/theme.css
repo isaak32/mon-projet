@@ -1,0 +1,11 @@
+/* Couleurs d'Elave : tout le reste de l'interface en dépend. */
+:root {
+  --fond: #000000;
+  --surface: #150a2b;
+  --texte: #ffffff;
+  --discret: #a99fc0;
+  --marque: #b794ff;
+  --vif: #7c3aed;
+  --sur-marque: #ffffff;
+  --police: -apple-system, "SF Pro Display", "Helvetica Neue", Arial, sans-serif;
+}

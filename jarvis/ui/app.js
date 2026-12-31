@@ -1,0 +1,180 @@
+import { readHand, Pointer } from './gesture.js';
+import { createSphere } from './sphere.js';
+
+const $ = id => document.getElementById(id);
+const ICONS = {
+  chandeliers: 'M6 3v4m0 8v5M4 7h4v8H4zM13 6v3m0 6v3m-2-9h4v6h-4zM20 2v3m0 9v4m-2-13h4v9h-4z',
+  bulle: 'M4 5h16v11H11l-5 4v-4H4zM9 10.5h.01M12 10.5h.01M15 10.5h.01',
+  etoile: 'M12 3v18M3 12h18M5.6 5.6l12.8 12.8M18.4 5.6 5.6 18.4',
+  note: 'M9 18V5l11-2v13M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0zm11-2a3 3 0 1 1-6 0 3 3 0 0 1 6 0z',
+  barres: 'M4 20V11m5.3 9V4m5.4 16v-7M20 20V8',
+  cible: 'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0zM16 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0zM12 12h.01',
+  calendrier: 'M4 6h16v14H4zM4 10.5h16M8 3v4m8-4v4',
+  son: 'M4 9.5v5h3.5L12 19V5L7.5 9.5zM16 10l4 4m0-4-4 4'
+};
+
+let sphere = { point() {}, speak() {}, pulse() {} };
+try { sphere = createSphere($('boule')); } catch (e) { console.error(e); }
+jarvis.onVoice(on => sphere.speak(on));
+
+/* ---------- Messages et bilan ---------- */
+let messageTimer, homeTimer;
+function say(text) {
+  $('message').textContent = text;
+  clearTimeout(messageTimer);
+  messageTimer = setTimeout(() => { $('message').textContent = ''; }, 12000);
+}
+function short(ms) {
+  const m = Math.round(ms / 60000);
+  return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')}`;
+}
+function showBilan(b) {
+  $('total').textContent = b.total < 60000 ? 'Rien de mesuré pour le moment' : `${short(b.travail)} de travail sur ${short(b.total)}`;
+  const max = Math.max(1, ...b.apps.map(a => a.ms));
+  $('barres').replaceChildren(...b.apps.map(a => {
+    const row = document.createElement('div'), name = document.createElement('span'), track = document.createElement('div'), bar = document.createElement('i'), time = document.createElement('span');
+    row.className = 'ligne ' + a.type;
+    name.textContent = a.name;
+    bar.style.width = Math.max(1, a.ms / max * 100) + '%';
+    time.textContent = short(a.ms);
+    track.append(bar);
+    row.append(name, track, time);
+    return row;
+  }));
+  $('bons').replaceChildren(...b.bons.map(t => { const li = document.createElement('li'); li.textContent = t[0].toUpperCase() + t.slice(1); return li; }));
+  if (b.total < 60000) say(b.texte);
+  setHome(false);
+  clearTimeout(homeTimer);
+  homeTimer = setTimeout(() => setHome(true), 60000);
+}
+function setHome(on) { $('bilan').hidden = on; }
+
+/* ---------- Cases ---------- */
+let focusEnd = null;
+async function activate(button) {
+  sphere.pulse();
+  button.classList.add('ouvre');
+  setTimeout(() => button.classList.remove('ouvre'), 500);
+  try {
+    const r = await jarvis.activer(button.dataset.id);
+    if (r.bilan) { $('message').textContent = ''; showBilan(r.bilan); } else setHome(true);
+    if ('focusEnd' in r) { focusEnd = r.focusEnd; tick(); }
+    if (r.message) say(r.message);
+  } catch (e) {
+    console.error(e);
+    say("Je n'ai pas réussi à ouvrir cette case.");
+  }
+}
+const { cases } = await jarvis.config();
+cases.forEach((c, i) => {
+  const b = document.createElement('button');
+  b.dataset.id = c.id;
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  p.setAttribute('d', ICONS[c.icone] || ICONS.cible);
+  svg.append(p);
+  const badge = document.createElement('i');
+  badge.append(svg);
+  const label = document.createElement('span');
+  label.textContent = c.nom;
+  b.append(badge, label);
+  b.onclick = () => activate(b);
+  $(i < cases.length / 2 ? 'gauche' : 'droite').append(b);
+});
+const buttons = [...document.querySelectorAll('.cases button')];
+
+function tick() {
+  const now = new Date();
+  $('heure').textContent = now.toLocaleTimeString('fr-CA', { hour: '2-digit', minute: '2-digit', hour12: false }).replace(/\s*h\s*/, ':');
+  $('date').textContent = now.toLocaleDateString('fr-CA', { weekday: 'long', day: 'numeric', month: 'long' });
+  const label = document.querySelector('[data-id=focus] span');
+  if (!label) return;
+  const s = focusEnd ? Math.max(0, Math.ceil((focusEnd - now) / 1000)) : 0;
+  label.textContent = focusEnd ? `Focus ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}` : cases.find(c => c.id === 'focus').nom;
+}
+tick();
+setInterval(tick, 1000);
+jarvis.onMessage(say);
+jarvis.onFocus(end => { focusEnd = end; tick(); });
+
+/* ---------- Main ---------- */
+const BONES = [[0, 1], [1, 2], [2, 3], [3, 4], [0, 5], [5, 6], [6, 7], [7, 8], [5, 9], [9, 10], [10, 11], [11, 12], [9, 13], [13, 14], [14, 15], [15, 16], [13, 17], [0, 17], [17, 18], [18, 19], [19, 20]];
+const canvas = $('main'), ctx = canvas.getContext('2d'), color = getComputedStyle(document.documentElement).getPropertyValue('--marque').trim();
+function drawHand(points) {
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  if (!points) return;
+  ctx.strokeStyle = color; ctx.lineWidth = 3; ctx.lineCap = 'round';
+  ctx.beginPath();
+  for (const [a, b] of BONES) {
+    ctx.moveTo((1 - points[a].x) * canvas.width, points[a].y * canvas.height);
+    ctx.lineTo((1 - points[b].x) * canvas.width, points[b].y * canvas.height);
+  }
+  ctx.stroke();
+}
+// La case sous le doigt, ou la plus proche si on tombe juste à côté.
+function target(x, y) {
+  let best = null, dist = innerHeight * 0.05;
+  for (const b of buttons) {
+    const r = b.getBoundingClientRect();
+    const d = Math.hypot(Math.max(r.left - x, 0, x - r.right), Math.max(r.top - y, 0, y - r.bottom));
+    if (d < dist) { best = b; dist = d; }
+  }
+  return best;
+}
+const pointer = new Pointer();
+let status = '';
+function setStatus(t) { if (t !== status) $('camera').textContent = status = t; }
+function onHand(points, aspect, t) {
+  drawHand(points);
+  const p = pointer.update(points && readHand(points, aspect), t);
+  $('curseur').hidden = !p;
+  setStatus(p ? 'Vise une case, puis pince le pouce et l’index.' : points ? 'Lève la main, doigts vers le haut.' : 'Montre ta main à la caméra.');
+  const aim = p && target(p.x * innerWidth, p.y * innerHeight);
+  for (const b of buttons) b.classList.toggle('vise', b === aim);
+  if (!p) return sphere.point(0, 0);
+  sphere.point(p.x * 2 - 1, p.y * 2 - 1);
+  $('curseur').style.transform = `translate(${p.x * innerWidth}px, ${p.y * innerHeight}px)`;
+  $('curseur').classList.toggle('pince', p.closed);
+  if (p.click) { const b = target(p.click.x * innerWidth, p.click.y * innerHeight); if (b) activate(b); }
+}
+
+async function startCamera() {
+  const { FilesetResolver, HandLandmarker } = await import('/vision/vision_bundle.mjs');
+  const files = await FilesetResolver.forVisionTasks('/vision/wasm');
+  const make = delegate => HandLandmarker.createFromOptions(files, {
+    baseOptions: { modelAssetPath: '/vendor/hand_landmarker.task', delegate }, runningMode: 'VIDEO', numHands: 1
+  });
+  let delegate = 'GPU', detector = await make(delegate).catch(() => make(delegate = 'CPU'));
+  const video = document.createElement('video');
+  video.muted = true;
+  const open = async () => {
+    const stream = await navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 480, frameRate: 30 } });
+    stream.getVideoTracks()[0].onended = () => { setStatus('Caméra débranchée. Je réessaie…'); onLost(); };
+    video.srcObject = stream;
+    await video.play();
+  };
+  const onLost = () => setTimeout(() => open().catch(onLost), 5000);
+  await open().catch(e => {
+    console.error(e);
+    setStatus(e.name === 'NotAllowedError' ? 'Caméra refusée. Autorise Jarvis dans Réglages, Confidentialité, Caméra. La souris marche quand même.' : 'Aucune caméra disponible. Je réessaie… La souris marche quand même.');
+    onLost();
+  });
+  let lastTime = -1, paused = false;
+  const failed = async e => {
+    console.error(e);
+    paused = true;
+    if (delegate === 'CPU') return setStatus('Le suivi des doigts s’est arrêté. La souris marche quand même.');
+    detector = await make(delegate = 'CPU');
+    paused = false;
+  };
+  (function loop() {
+    requestAnimationFrame(loop);
+    if (paused || video.readyState < 2 || video.currentTime === lastTime) return;
+    lastTime = video.currentTime;
+    const t = performance.now();
+    let points;
+    try { points = detector.detectForVideo(video, t).landmarks[0]; } catch (e) { failed(e).catch(console.error); return; }
+    onHand(points, video.videoWidth / video.videoHeight, t);
+  })();
+}
+startCamera().catch(e => { console.error(e); setStatus('Le suivi des doigts n’a pas démarré. La souris marche quand même.'); });

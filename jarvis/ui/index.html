@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; worker-src 'self' blob:">
+<title>Jarvis</title>
+<link rel="stylesheet" href="theme.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<nav id="gauche" class="cases"></nav>
+<main>
+  <img id="logo" src="logo.webp" alt="Elave">
+  <canvas id="boule"></canvas>
+  <section id="bilan" hidden>
+    <h1 id="total"></h1>
+    <div id="barres"></div>
+    <ul id="bons"></ul>
+  </section>
+  <p id="message" role="status"></p>
+  <p id="horloge"><time id="heure"></time> <span id="date"></span></p>
+</main>
+<nav id="droite" class="cases"></nav>
+<footer><canvas id="main" width="160" height="120"></canvas><p id="camera">Démarrage de la caméra…</p></footer>
+<div id="curseur" hidden></div>
+<script type="module" src="app.js"></script>
+</body>
+</html>

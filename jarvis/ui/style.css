@@ -1,0 +1,61 @@
+* { box-sizing: border-box; min-width: 0; margin: 0; }
+[hidden] { display: none !important; }
+html, body { height: 100%; overflow: hidden; }
+body {
+  background: var(--fond); color: var(--texte); font: 400 clamp(15px, 1.7vh, 24px)/1.45 var(--police);
+  display: grid; grid-template: minmax(0, 1fr) auto / minmax(0, 1fr) minmax(0, 2fr) minmax(0, 1fr);
+  gap: 1vh 2.4vh; padding: 3vh 3vh 1.5vh; user-select: none; cursor: default;
+}
+.cases { display: grid; grid-auto-rows: minmax(0, 1fr); gap: 1.6vh; }
+.cases button {
+  font: inherit; font-size: clamp(15px, 1.9vh, 28px); font-weight: 500; color: var(--discret); background: none; border: 0; padding: 0;
+  display: flex; align-items: center; gap: 1.6vh; text-align: left; transition: transform .18s; outline: 0;
+}
+/* Les cases suivent la courbe de la boule. */
+.cases button:nth-child(2), .cases button:nth-child(3) { --recul: 0; }
+#gauche button { transform: translateX(calc(var(--recul, 1) * 7vh)); }
+#droite button { transform: translateX(calc(var(--recul, 1) * -7vh)); flex-direction: row-reverse; text-align: right; }
+.cases i { position: relative; width: 9vh; height: 9vh; flex: none; opacity: .6; display: grid; place-items: center; isolation: isolate; }
+.cases i::before, .cases i::after { content: ""; position: absolute; inset: 0; clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); z-index: -1; }
+.cases i::before { background: linear-gradient(115deg, var(--marque), var(--vif) 55%, #c04bd6); }
+.cases i::after { inset: .22vh; background: linear-gradient(90deg, #1d0e3d 50%, var(--surface) 50%); }
+.cases svg { width: 3.4vh; height: 3.4vh; fill: none; stroke: var(--marque); stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.cases button.vise i, .cases button:focus-visible i, .cases button.ouvre i { transform: scale(1.3); opacity: 1; }
+.cases i { transition: transform .18s, opacity .18s; }
+.cases button.vise i::after, .cases button:focus-visible i::after, .cases button.ouvre i::after { background: linear-gradient(90deg, #8b3dff 50%, #6418d6 50%); }
+.cases button.vise svg, .cases button:focus-visible svg, .cases button.ouvre svg { stroke: var(--sur-marque); }
+.cases button.vise span, .cases button:focus-visible span { color: var(--texte); }
+main { display: flex; flex-direction: column; align-items: center; gap: 1.4vh; text-align: center; }
+#logo { height: 5vh; }
+/* Au centre exact de l'écran, sauf quand le bilan prend la place. */
+#boule { position: fixed; left: 50%; top: 50%; width: min(100vw, 120vh); height: 86vh; transform: translate(-50%, -50%); z-index: -1; pointer-events: none; }
+main:has(#bilan:not([hidden])) #boule { top: 27vh; height: 38vh; }
+#bilan { margin-top: auto; }
+#message { margin-top: auto; }
+#bilan:not([hidden]) + #message { margin-top: 0; }
+#horloge { font-size: 1.15em; color: var(--discret); }
+#heure { color: var(--texte); font-weight: 700; font-variant-numeric: tabular-nums; margin-right: .5em; }
+#message { min-height: 1.5em; max-width: 34em; font-size: 1.25em; }
+#bilan { width: 100%; text-align: left; }
+#bilan h1 { font-size: clamp(26px, 3.6vh, 54px); line-height: 1.05; margin-bottom: 1.4vh; }
+.ligne { display: grid; grid-template-columns: 9em minmax(0, 1fr) 6em; gap: 1em; align-items: center; padding: .45em 0; }
+.ligne span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ligne i { display: block; height: 1.1em; border-radius: .3em; background: var(--discret); }
+.ligne.travail i { background: linear-gradient(90deg, var(--vif), var(--marque)); }
+.ligne span:last-child { text-align: right; font-variant-numeric: tabular-nums; }
+#bons { margin-top: 2vh; padding-left: 1.1em; }
+#bons li::marker { color: var(--marque); }
+footer { grid-column: 1 / -1; display: flex; align-items: center; justify-content: center; gap: 1em; color: var(--discret); height: 5vh; font-size: .85em; }
+footer canvas { height: 100%; aspect-ratio: 4/3; }
+#curseur {
+  position: fixed; left: 0; top: 0; width: 5vh; height: 5vh; margin: -2.5vh; border: 4px solid var(--marque); border-radius: 50%;
+  box-shadow: 0 0 0 2px var(--fond); pointer-events: none; z-index: 9;
+}
+#curseur.pince { background: var(--marque); }
+@media (orientation: portrait) {
+  body { grid-template: minmax(0, 1.2fr) minmax(0, 1fr) auto / minmax(0, 1fr) minmax(0, 1fr); }
+  #boule { top: 32vh; height: 56vh; }
+  .cases button { --recul: 0 !important; }
+  main { grid-area: 1 / 1 / 2 / 3; }
+}
+@media (prefers-reduced-motion: reduce) {   .cases button, .cases i { transition: none; } }
