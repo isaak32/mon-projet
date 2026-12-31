@@ -1,4 +1,4 @@
-import { readHand, Pointer } from './gesture.js';
+import { readHand, Pointer, Picker } from './gesture.js';
 import { createSphere } from './sphere.js';
 import { createDial, localSession } from './cadran.js';
 
@@ -178,35 +178,55 @@ function target(x, y) {
   }
   return best;
 }
-const pointer = new Pointer();
-let status = '';
+const pointer = new Pointer(), picker = new Picker();
+let status = '', goal = null, shown = null, aimed = null;
 function setStatus(t) { if (t !== status) $('camera').textContent = status = t; }
+function setAim(b) {
+  if (b === aimed) return;
+  aimed = b;
+  buttons.forEach((x, i) => { x.classList.toggle('vise', x === b); links[i].classList.toggle('vise', x === b); });
+}
 function onHand(points, aspect, t) {
-  drawHand(points);
-  const p = pointer.update(points && readHand(points, aspect), t);
-  $('curseur').toggleAttribute('hidden', !p);
-  setStatus(p ? 'Vise une case, puis pince le pouce et l’index.' : points ? 'Lève la main, doigts vers le haut.' : 'Montre ta main à la caméra.');
-  const aim = p && target(p.x * innerWidth, p.y * innerHeight);
-  buttons.forEach((b, i) => { b.classList.toggle('vise', b === aim); links[i].classList.toggle('vise', b === aim); });
-  if (!p) return sphere.point(0, 0);
-  sphere.point(p.x * 2 - 1, p.y * 2 - 1);
-  $('curseur').style.transform = `translate(${p.x * innerWidth}px, ${p.y * innerHeight}px)`;
+  const p = pointer.update(points ? readHand(points, aspect) : null, t);
+  drawHand(p.active || p.arming ? points : null);
+  setStatus(p.active ? 'Vise une case, puis pince et tiens un instant.' : p.arming ? 'Garde la main levée…' : 'En veille. Lève la main ouverte pour commander.');
+  $('main').style.opacity = p.active ? 1 : 0.5;
+  goal = p.active ? p : null;
+  if (!p.active) { setAim(null); picker.update(null, p, t); return p; }
+  // Pendant le pincement, la case visée ne change plus.
+  if (!p.closed) setAim(target(p.x * innerWidth, p.y * innerHeight));
   $('curseur').classList.toggle('pince', p.closed);
   $('prise').style.strokeDasharray = `${p.closed ? 100 : p.grip * 100} 100`;
-  if (p.click) { const b = target(p.click.x * innerWidth, p.click.y * innerHeight); if (b) activate(b); }
+  const chosen = picker.update(aimed, p, t);
+  if (chosen) activate(chosen);
+  return p;
 }
+// Le curseur glisse à la cadence de l'écran, pas à celle de la caméra.
+let lastDraw = 0;
+(function glide(t) {
+  requestAnimationFrame(glide);
+  const dt = Math.min(0.1, (t - lastDraw) / 1000); lastDraw = t;
+  $('curseur').toggleAttribute('hidden', !goal);
+  if (!goal) { if (shown) sphere.point(0, 0); shown = null; return; }
+  shown ??= { x: goal.x, y: goal.y };
+  const k = 1 - Math.exp(-dt * 24);
+  shown.x += (goal.x - shown.x) * k; shown.y += (goal.y - shown.y) * k;
+  $('curseur').style.transform = `translate(${shown.x * innerWidth}px, ${shown.y * innerHeight}px)`;
+  sphere.point(shown.x * 2 - 1, shown.y * 2 - 1);
+})(0);
 
 async function startCamera() {
   const { FilesetResolver, HandLandmarker } = await import('/vision/vision_bundle.mjs');
   const files = await FilesetResolver.forVisionTasks('/vision/wasm');
   const make = delegate => HandLandmarker.createFromOptions(files, {
-    baseOptions: { modelAssetPath: '/vendor/hand_landmarker.task', delegate }, runningMode: 'VIDEO', numHands: 1
+    baseOptions: { modelAssetPath: '/vendor/hand_landmarker.task', delegate }, runningMode: 'VIDEO', numHands: 1,
+    minHandDetectionConfidence: 0.6, minHandPresenceConfidence: 0.6, minTrackingConfidence: 0.6
   });
   let delegate = 'GPU', detector = await make(delegate).catch(() => make(delegate = 'CPU'));
   const video = document.createElement('video');
   video.muted = true;
   const open = async () => {
-    const stream = await navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 480, frameRate: 30 } });
+    const stream = await navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 480, frameRate: { ideal: 60 } } });
     stream.getVideoTracks()[0].onended = () => { setStatus('Caméra débranchée. Je réessaie…'); onLost(); };
     video.srcObject = stream;
     await video.play();
@@ -217,7 +237,7 @@ async function startCamera() {
     setStatus(e.name === 'NotAllowedError' ? 'Caméra refusée. Autorise Jarvis dans Réglages, Confidentialité, Caméra. La souris marche quand même.' : 'Aucune caméra disponible. Je réessaie… La souris marche quand même.');
     onLost();
   });
-  let lastTime = -1, paused = false;
+  let lastTime = -1, paused = false, resting = false, lastRun = 0;
   const failed = async e => {
     console.error(e);
     paused = true;
@@ -228,11 +248,13 @@ async function startCamera() {
   (function loop() {
     requestAnimationFrame(loop);
     if (paused || video.readyState < 2 || video.currentTime === lastTime) return;
-    lastTime = video.currentTime;
     const t = performance.now();
+    if (resting && t - lastRun < 90) return; // en veille, on regarde moins souvent
+    lastTime = video.currentTime; lastRun = t;
     let points;
     try { points = detector.detectForVideo(video, t).landmarks[0]; } catch (e) { failed(e).catch(console.error); return; }
-    onHand(points, video.videoWidth / video.videoHeight, t);
+    const p = onHand(points, video.videoWidth / video.videoHeight, t);
+    resting = !p.active && !p.arming;
   })();
 }
 startCamera().catch(e => { console.error(e); setStatus('Le suivi des doigts n’a pas démarré. La souris marche quand même.'); });

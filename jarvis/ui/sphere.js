@@ -199,10 +199,10 @@ export function createSphere(canvas) {
   stars.geometry = new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(far, 3));
   scene.add(stars);
 
-  let w = 0, h = 0, goal = null, view = null;
+  let w = 0, h = 0, goal = null, view = null, quality = 1, slow = 0;
   const resize = () => {
     w = innerWidth; h = innerHeight;
-    const ratio = Math.min(devicePixelRatio, Math.sqrt(3.6e6 / (w * h))); // borne le travail sur les grands écrans
+    const ratio = quality * Math.min(devicePixelRatio, Math.sqrt(2.6e6 / (w * h))); // borne le travail sur les grands écrans
     renderer.setPixelRatio(ratio); renderer.setSize(w, h, false);
     composer.setPixelRatio(ratio); composer.setSize(w, h);
     camera.aspect = w / h;
@@ -218,6 +218,9 @@ export function createSphere(canvas) {
   function frame(t) {
     requestAnimationFrame(frame);
     if (t - last < 30 || !goal) return; // 30 images par seconde : l'app reste ouverte toute la journée
+    // Si la machine peine, on réduit la finesse de la boule pour garder le curseur fluide.
+    slow = t - last > 48 ? slow + 1 : Math.max(0, slow - 0.5);
+    if (slow > 40 && quality > 0.5) { quality *= 0.8; slow = 0; resize(); }
     const dt = Math.min(0.1, (t - last) / 1000), near = k => Math.min(1, dt * k); last = t;
     born ??= t;
     const age = calm ? 99 : (t - born) / 1000;

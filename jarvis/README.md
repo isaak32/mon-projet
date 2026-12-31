@@ -10,7 +10,8 @@ curl -fsSL https://raw.githubusercontent.com/isaak32/mon-projet/claude/brave-dij
 
 ## Utiliser
 
-- Lève la main, vise une case avec l'index, puis pince le pouce et l'index. La souris marche aussi.
+- Lève la main ouverte devant la caméra une demi-seconde : Jarvis s'active. Vise une case, puis pince le pouce et l'index en tenant un court instant. Baisse la main pour le remettre en veille. La souris marche aussi.
+- Jarvis parle seulement quand tu demandes ton bilan.
 - Autour de la boule : les 24 heures de la journée, les séances de Tokyo, Londres et New York à l'heure locale (épaisses quand elles sont ouvertes, jours fériés non pris en compte), et en rose les moments travaillés.
 - `Cmd+Maj+J` affiche ou masque Jarvis. Le menu « Jarvis » en haut de l'écran permet de changer d'écran ou de quitter.
 - Il s'installe sur l'écran externe le plus haut et s'ouvre avec le Mac.

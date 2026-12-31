@@ -3,7 +3,7 @@
     { "id": "tradingview", "nom": "TradingView", "icone": "chandeliers", "app": "TradingView", "url": "https://www.tradingview.com/chart/" },
     { "id": "discord", "nom": "Discord", "icone": "bulle", "app": "Discord", "url": "https://discord.com/app" },
     { "id": "claude", "nom": "Claude", "icone": "etoile", "app": "Claude", "url": "https://claude.ai" },
-    { "id": "musique", "nom": "Musique", "icone": "note", "url": "https://music.youtube.com" },
+    { "id": "musique", "nom": "Spotify", "icone": "note", "url": "https://open.spotify.com", "navigateur": "Safari" },
     { "id": "bilan", "nom": "Bilan du jour", "icone": "barres", "action": "bilan" },
     { "id": "focus", "nom": "Focus 25 min", "icone": "cible", "action": "focus" },
     { "id": "calendrier", "nom": "Calendrier", "icone": "calendrier", "app": "Calendar", "url": "https://calendar.google.com" },
@@ -15,7 +15,6 @@
     { "nom": "New York", "fuseau": "America/New_York", "ouvre": 8, "ferme": 17 }
   ],
   "focusMinutes": 25,
-  "rappelPauseMinutes": 90,
   "inactiviteSecondes": 300,
   "voix": ["Amélie", "Thomas"],
   "sites": {
@@ -23,7 +22,8 @@
     "discord.com": "Discord",
     "claude.ai": "Claude",
     "youtube.com": "YouTube",
-    "music.youtube.com": "Musique",
+    "music.youtube.com": "YouTube Music",
+    "spotify.com": "Spotify",
     "elavefx.com": "Elave FX"
   },
   "travail": ["TradingView", "Claude", "Elave FX", "Code", "Terminal", "Numbers", "Microsoft Excel", "Pages", "Notes", "CapCut", "Final Cut Pro", "buffer.com"],

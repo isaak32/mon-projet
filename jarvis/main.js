@@ -29,7 +29,7 @@ function writeJson(name, value) {
 
 /* ---------- Activité du jour ---------- */
 const loadDay = key => readJson(`activite/${key}.json`, { segments: [], focus: 0 });
-let key, day, lastSave = 0, busy = false, streak = null, lastActive = 0;
+let key, day, lastSave = 0, busy = false;
 function today() {
   const k = A.dayKey(Date.now());
   if (k !== key) { if (key) saveDay(); key = k; day = loadDay(k); }
@@ -46,16 +46,10 @@ async function sample() {
     const t = Date.now();
     A.addSample(today().segments, (front.url && A.siteName(front.url, config.sites)) || front.name, t);
     if (t - lastSave > 30000) saveDay();
-    if (!streak || t - lastActive > 5 * 60000) streak = t;
-    lastActive = t;
-    if (t - streak > config.rappelPauseMinutes * 60000) {
-      streak = t;
-      notify(`Ça fait ${A.duree(config.rappelPauseMinutes * 60000)} que tu es là. Prends cinq minutes, bouge un peu.`);
-    }
   } finally { busy = false; }
 }
 
-/* ---------- Voix ---------- */
+/* ---------- Voix : seulement quand on demande le bilan ---------- */
 function speak(text) {
   if (!mac) return;
   voice?.kill();
@@ -69,13 +63,16 @@ function speak(text) {
   };
   attempt(config.voix);
 }
-function notify(text) { win?.webContents.send('message', text); speak(text); }
+function show(text) { win?.webContents.send('message', text); }
 
 /* ---------- Cases ---------- */
 const exec = (cmd, args) => new Promise((ok, no) => execFile(cmd, args, (e, out) => e ? no(e) : ok(out.trim())));
 async function openTile(tile) {
   if (tile.app && mac) {
     try { await exec('/usr/bin/open', ['-a', tile.app]); return; } catch { /* pas installée : site web */ }
+  }
+  if (tile.navigateur && mac) {
+    try { await exec('/usr/bin/open', ['-a', tile.navigateur, tile.url]); return; } catch { /* navigateur absent : celui par défaut */ }
   }
   await shell.openExternal(tile.url);
 }
@@ -101,9 +98,9 @@ async function activate(id) {
       focusTimer = focusEnd = null;
       today().focus++; saveDay();
       win?.webContents.send('focus', null);
-      notify('Focus terminé. Beau travail.');
+      show('Focus terminé. Beau travail.');
+      if (mac) execFile('/usr/bin/afplay', ['/System/Library/Sounds/Glass.aiff'], () => {});
     }, ms);
-    speak(`C'est parti pour ${config.focusMinutes} minutes.`);
     return { focusEnd, message: 'Focus en cours. Pince encore la case pour arrêter.' };
   }
   if (tile.action === 'son') {
@@ -195,7 +192,7 @@ app.whenReady().then(async () => {
   powerMonitor.on('unlock-screen', () => { locked = false; });
   setInterval(sample, 5000);
   const h = new Date().getHours();
-  notify(`${h >= 5 && h < 18 ? 'Bonjour' : 'Bonsoir'}. Jarvis est en ligne.`);
+  show(`${h >= 5 && h < 18 ? 'Bonjour' : 'Bonsoir'}. Jarvis est en ligne.`);
 });
 app.on('window-all-closed', () => app.quit());
 app.on('before-quit', () => { voice?.kill(); if (key) saveDay(); });

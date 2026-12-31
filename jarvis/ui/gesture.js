@@ -1,40 +1,98 @@
-// Transforme les 21 points de la main en curseur et en pincement.
-const REGION = { x0: 0.2, x1: 0.8, y0: 0.12, y1: 0.68 }; // zone de la caméra qui couvre tout l'écran
+// Transforme les 21 points de la main en curseur et en pincement volontaire.
+const REGION = { x0: 0.14, x1: 0.86, y0: 0.2, y1: 0.7 }; // zone de la caméra qui couvre tout l'écran
 const clamp = v => Math.min(1, Math.max(0, v));
+
+const ARM_MS = 450;     // main ouverte et levée pendant ce temps avant que Jarvis écoute
+const LOST_MS = 250;    // on pardonne une image où la main n'est pas vue
+const HOLD_MS = 130;    // un pincement doit tenir, pas juste passer
+const REOPEN_MS = 180;  // et la main doit se rouvrir pour de vrai avant le suivant
+const STILL = 0.55;     // largeurs de caméra par seconde : au-delà, la main se déplace, elle ne clique pas
 
 export function readHand(points, aspect) {
   const d = (a, b) => Math.hypot((points[a].x - points[b].x) * aspect, points[a].y - points[b].y);
   const size = d(0, 9) || 1e-6;
+  // Surtout la jointure de l'index : elle tremble moins que le bout et bouge peu quand on pince.
+  const mix = k => points[8][k] * 0.4 + points[5][k] * 0.6;
   return {
-    x: clamp((1 - points[8].x - REGION.x0) / (REGION.x1 - REGION.x0)), // miroir
-    y: clamp((points[8].y - REGION.y0) / (REGION.y1 - REGION.y0)),
+    x: clamp((1 - mix('x') - REGION.x0) / (REGION.x1 - REGION.x0)), // miroir
+    y: clamp((mix('y') - REGION.y0) / (REGION.y1 - REGION.y0)),
+    px: points[5].x, py: points[5].y,
     pinch: d(4, 8) / size,
-    raised: points[0].y - points[9].y > size * 0.4 // doigts vers le haut, pas posés sur le clavier
+    height: points[9].y,
+    upright: points[0].y - points[9].y > size * 0.65, // paume debout : faux pour des mains sur un clavier
+    open: size > 0.09 && [[8, 6], [12, 10], [16, 14], [20, 18]].every(([tip, joint]) => d(tip, 0) > d(joint, 0) * 1.12 && points[tip].y < points[joint].y),
+    fist: d(8, 0) < size * 1.05
   };
 }
 
-export class Pointer {
-  constructor() { this.reset(); }
-  reset() { this.x = this.y = null; this.since = null; this.trail = []; this.closed = false; this.last = this.last ?? -Infinity; }
+// Filtre « 1 € » : très stable quand la main est lente, sans retard quand elle va vite.
+class Smooth {
+  constructor() { this.v = null; this.speed = 0; }
+  next(x, dt) {
+    if (this.v === null) return this.v = x;
+    const k = cut => 1 / (1 + 1 / (2 * Math.PI * cut * dt));
+    this.speed += ((x - this.v) / dt - this.speed) * k(1);
+    return this.v += (x - this.v) * k(0.9 + 2.6 * Math.abs(this.speed));
+  }
+}
 
-  // Rend { x, y, closed, click } ; click est la position visée juste avant le pincement.
+export class Pointer {
+  constructor() { this.off(); }
+  off() {
+    this.active = false; this.armedAt = null; this.seen = null; this.sx = new Smooth(); this.sy = new Smooth();
+    this.raw = null; this.speed = 0; this.state = 'open'; this.since = 0; this.pos = null;
+  }
+  // Rend { active, arming } ; quand actif, aussi { x, y, closed, grip, start, click }.
   update(hand, t) {
-    if (!hand || !hand.raised) { this.reset(); return null; }
-    if (this.x === null) {
-      this.x = hand.x; this.y = hand.y; this.since = t;
-      this.closed = hand.pinch < 0.4; // main arrivée déjà pincée : il faut d'abord l'ouvrir
+    const lowered = hand && (!hand.upright || hand.height > 0.84);
+    if (!hand || lowered) {
+      if (this.seen === null || t - this.seen > (hand ? 100 : LOST_MS)) this.off();
+      if (this.state === 'pressing') this.state = 'spent'; // un pincement en baissant la main ne compte pas
+      return this.view(0, false, false);
     }
-    const move = Math.hypot(hand.x - this.x, hand.y - this.y);
-    const k = Math.min(0.85, 0.15 + move * 6); // lent = stable, rapide = réactif
-    this.x += (hand.x - this.x) * k;
-    this.y += (hand.y - this.y) * k;
-    this.trail.push({ x: this.x, y: this.y, t });
-    while (this.trail.length > 1 && this.trail[1].t <= t - 150) this.trail.shift();
-    let click = null;
-    if (!this.closed && hand.pinch < 0.28) {
-      this.closed = true;
-      if (t - this.since > 350 && t - this.last > 900) { click = { x: this.trail[0].x, y: this.trail[0].y }; this.last = t; }
-    } else if (this.closed && hand.pinch > 0.45) this.closed = false;
-    return { x: this.x, y: this.y, closed: this.closed, click, grip: clamp((0.9 - hand.pinch) / 0.62) }; // grip : 0 ouvert, 1 pincé
+    const dt = this.seen === null ? 1 / 30 : Math.max(0.004, (t - this.seen) / 1000);
+    this.seen = t;
+    if (this.raw) this.speed += (Math.hypot(hand.px - this.raw.x, hand.py - this.raw.y) / dt - this.speed) * Math.min(1, dt * 14);
+    this.raw = { x: hand.px, y: hand.py };
+
+    if (!this.active) {
+      if (!hand.open || hand.height > 0.72) { this.armedAt = null; return this.view(0, false, false); }
+      this.armedAt ??= t;
+      if (t - this.armedAt < ARM_MS) return this.view(0, false, false, (t - this.armedAt) / ARM_MS);
+      this.active = true;
+    }
+    let start = false, click = false;
+    if (this.state === 'open' && hand.pinch < 0.3) {
+      if (hand.fist || this.speed > STILL) this.state = 'spent';
+      else { this.state = 'pressing'; this.since = t; start = true; }
+    } else if (this.state === 'pressing') {
+      if (hand.pinch > 0.42 || hand.fist || this.speed > STILL) this.state = 'spent';
+      else if (t - this.since >= HOLD_MS) { this.state = 'spent'; click = true; }
+    }
+    if (this.state === 'spent') {
+      if (hand.pinch < 0.5) this.reopened = null;
+      else if (t - (this.reopened ??= t) >= REOPEN_MS) { this.state = 'open'; this.reopened = null; }
+    }
+    // Curseur figé pendant le pincement, pour ne pas glisser à côté de la case.
+    if (this.state !== 'pressing' || !this.pos) this.pos = { x: this.sx.next(hand.x, dt), y: this.sy.next(hand.y, dt) };
+    return this.view(clamp((0.9 - hand.pinch) / 0.6), start, click);
+  }
+  view(grip, start, click, arming = 0) {
+    return this.active && this.pos ? { active: true, arming: 1, ...this.pos, closed: this.state === 'pressing', grip, start, click } : { active: false, arming };
+  }
+}
+
+// Décide quelle case est ouverte : il faut l'avoir visée un moment avant de pincer.
+export class Picker {
+  constructor() { this.aim = null; this.since = 0; this.locked = null; this.last = null; this.lastAt = -Infinity; }
+  update(aim, p, t) {
+    if (aim !== this.aim) { this.aim = aim; this.since = t; }
+    if (p.start) this.locked = aim && t - this.since >= 250 ? aim : null;
+    if (!p.click || !this.locked) return null;
+    const chosen = this.locked;
+    this.locked = null;
+    if (chosen === this.last && t - this.lastAt < 2000) return null; // jamais deux fois de suite par accident
+    this.last = chosen; this.lastAt = t;
+    return chosen;
   }
 }

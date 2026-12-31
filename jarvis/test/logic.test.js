@@ -23,7 +23,7 @@ test('activité : les absences ne comptent pas', () => {
 });
 test('sites : seulement le domaine', () => {
   assert.equal(A.siteName('https://fr.tradingview.com/chart/secret', config.sites), 'TradingView');
-  assert.equal(A.siteName('https://music.youtube.com/x', config.sites), 'Musique');
+  assert.equal(A.siteName('https://open.spotify.com/x', config.sites), 'Spotify');
   assert.equal(A.siteName('https://www.exemple.org/prive?a=1', config.sites), 'exemple.org');
   assert.equal(A.siteName('chrome://newtab', config.sites), null);
 });
@@ -41,18 +41,70 @@ test('nom de l’application', () => {
   assert.equal(parseName('"name"="Discord"'), 'Discord');
   assert.equal(parseName(''), null);
 });
-test('pincement', async () => {
+// Une main factice : on fait avancer le temps à 30 images par seconde.
+async function hand() {
   const { Pointer } = await import('../ui/gesture.js');
-  const p = new Pointer(), h = (pinch, x = 0.5, raised = true) => ({ x, y: 0.5, pinch, raised });
-  let t = 0;
-  for (; t < 600; t += 33) assert.equal(p.update(h(0.9), t).click, null);
-  const c = p.update(h(0.2, 0.55), t).click;
-  assert.ok(Math.abs(c.x - 0.5) < 0.01, 'clique où on visait avant de pincer');
-  assert.equal(p.update(h(0.2), t += 33).click, null, 'un seul clic tant que c’est pincé');
-  p.update(h(0.9), t += 33);
-  assert.equal(p.update(h(0.2), t += 33).click, null, 'pas de double clic');
-  assert.equal(p.update(h(0.2, 0.5, false), t += 2000), null, 'main baissée ignorée');
-  assert.equal(p.update(h(0.2), t += 33).click, null, 'arrivée déjà pincée');
+  const p = new Pointer(), sim = { t: 0, clicks: 0, last: null };
+  const base = { x: 0.5, y: 0.5, px: 0.5, py: 0.5, pinch: 1, height: 0.5, upright: true, open: true, fist: false };
+  sim.run = (ms, change = {}) => {
+    for (const end = sim.t + ms; sim.t < end; sim.t += 33) {
+      const v = typeof change === 'function' ? change(1 - (end - sim.t) / ms) : change;
+      sim.last = p.update(v && { ...base, ...v }, sim.t);
+      if (sim.last.click) sim.clicks++;
+    }
+    return sim.last;
+  };
+  return sim;
+}
+const PINCH = { pinch: 0.2, open: false };
+test('veille : des mains sur le clavier ne font rien', async () => {
+  const s = await hand();
+  assert.equal(s.run(3000, { upright: false }).active, false);
+  assert.equal(s.run(3000, { height: 0.8 }).active, false, 'trop bas dans l’image');
+  assert.equal(s.run(3000, { open: false }).active, false, 'main pas ouverte');
+  s.run(2000, { upright: false, ...PINCH });
+  assert.equal(s.clicks, 0);
+});
+test('main levée : actif après un instant, puis veille en la baissant', async () => {
+  const s = await hand();
+  assert.equal(s.run(300).active, false);
+  assert.equal(s.run(300).active, true);
+  assert.equal(s.run(150, () => null).active, true, 'une image perdue est pardonnée');
+  assert.equal(s.run(400, { upright: false }).active, false);
+});
+test('un pincement tenu fait un seul clic', async () => {
+  const s = await hand();
+  s.run(800); s.run(66, PINCH); assert.equal(s.clicks, 0, 'trop bref');
+  s.run(500); s.run(1500, PINCH); assert.equal(s.clicks, 1);
+  s.run(66); s.run(400, PINCH); assert.equal(s.clicks, 1, 'pas rouverte pour de vrai');
+  s.run(500); s.run(400, PINCH); assert.equal(s.clicks, 2);
+});
+test('refermer la main en la baissant ne clique pas', async () => {
+  const s = await hand();
+  s.run(800); s.run(400, PINCH); s.run(500);
+  assert.equal(s.clicks, 1);
+  s.run(400, k => ({ ...PINCH, py: 0.5 + k * 0.45, height: 0.5 + k * 0.45 }));
+  s.run(500, () => null);
+  assert.equal(s.clicks, 1);
+  s.run(800); s.run(400, { ...PINCH, fist: true });
+  assert.equal(s.clicks, 1, 'un poing non plus');
+});
+test('curseur : stable malgré le tremblement, mais rapide', async () => {
+  const s = await hand();
+  s.run(1000);
+  let lo = 1, hi = 0;
+  for (let i = 0; i < 90; i++) { const v = s.run(33, { x: 0.5 + (i % 2 ? 0.01 : -0.01) }); lo = Math.min(lo, v.x); hi = Math.max(hi, v.x); }
+  assert.ok(hi - lo < 0.006, `tremblement ${hi - lo}`);
+  assert.ok(s.run(300, { x: 0.9 }).x > 0.85, 'suit un grand geste');
+});
+test('case : visée d’abord, jamais deux fois de suite', async () => {
+  const { Picker } = await import('../ui/gesture.js');
+  const k = new Picker(), go = (aim, t, f = {}) => k.update(aim, f, t);
+  go('son', 0); go('son', 100, { start: true });
+  assert.equal(go('son', 250, { click: true }), null, 'juste passé dessus');
+  go('son', 1000, { start: true }); assert.equal(go('son', 1150, { click: true }), 'son');
+  go('son', 2000, { start: true }); assert.equal(go('son', 2150, { click: true }), null);
+  go('son', 4000, { start: true }); assert.equal(go('son', 4150, { click: true }), 'son');
 });
 test('séances : converties à l’heure locale, fermées la fin de semaine', async () => {
   const { localSession } = await import('../ui/cadran.js');
