@@ -1,15 +1,16 @@
 * { box-sizing: border-box; min-width: 0; margin: 0; }
 [hidden] { display: none !important; }
+html { background: var(--fond); }
 html, body { height: 100%; overflow: hidden; }
 body {
-  background: var(--fond); color: var(--texte); font: 400 clamp(15px, 1.7vh, 24px)/1.45 var(--police);
+  color: var(--texte); font: 400 clamp(15px, 1.7vh, 24px)/1.45 var(--police);
   display: grid; grid-template: minmax(0, 1fr) auto / minmax(0, 1fr) minmax(0, 2fr) minmax(0, 1fr);
   gap: 1vh 2.4vh; padding: 3vh 3vh 1.5vh; user-select: none; cursor: default;
 }
 .cases { display: grid; grid-auto-rows: minmax(0, 1fr); gap: 1.6vh; }
 .cases button {
   font: inherit; font-size: clamp(15px, 1.9vh, 28px); font-weight: 500; color: var(--discret); background: none; border: 0; padding: 0;
-  display: flex; align-items: center; gap: 1.6vh; text-align: left; transition: transform .18s; outline: 0;
+  display: flex; align-items: center; gap: 3vh; text-align: left; transition: transform .18s; outline: 0;
 }
 /* Les cases suivent la courbe de la boule. */
 .cases button:nth-child(2), .cases button:nth-child(3) { --recul: 0; }
@@ -18,25 +19,39 @@ body {
 .cases i { position: relative; width: 9vh; height: 9vh; flex: none; opacity: .6; display: grid; place-items: center; isolation: isolate; }
 .cases i::before, .cases i::after { content: ""; position: absolute; inset: 0; clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); z-index: -1; }
 .cases i::before { background: linear-gradient(115deg, var(--marque), var(--vif) 55%, #c04bd6); }
-.cases i::after { inset: .22vh; background: linear-gradient(90deg, #1d0e3d 50%, var(--surface) 50%); }
+.cases i::after { inset: .22vh; box-shadow: none; background: linear-gradient(90deg, #1d0e3d 50%, var(--surface) 50%); }
+.cases svg.cadre { position: absolute; inset: -11%; width: 122%; height: 122%; stroke-width: .5; opacity: .8; transition: transform .35s; }
+.cases button.vise svg.cadre { transform: rotate(90deg); stroke: var(--marque); stroke-width: .9; }
+.cases i svg { position: relative; }
+.cases small { display: block; font-size: max(13px, .72em); font-weight: 400; color: var(--marque); font-variant-numeric: tabular-nums; }
 .cases svg { width: 3.4vh; height: 3.4vh; fill: none; stroke: var(--marque); stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
-.cases button.vise i, .cases button:focus-visible i, .cases button.ouvre i { transform: scale(1.3); opacity: 1; }
+.cases button.vise i, .cases button:focus-visible i, .cases button.ouvre i { transform: scale(1.22); opacity: 1; }
 .cases i { transition: transform .18s, opacity .18s; }
 .cases button.vise i::after, .cases button:focus-visible i::after, .cases button.ouvre i::after { background: linear-gradient(90deg, #8b3dff 50%, #6418d6 50%); }
 .cases button.vise svg, .cases button:focus-visible svg, .cases button.ouvre svg { stroke: var(--sur-marque); }
 .cases button.vise span, .cases button:focus-visible span { color: var(--texte); }
 main { display: flex; flex-direction: column; align-items: center; gap: 1.4vh; text-align: center; }
 #logo { height: 5vh; }
-/* Au centre exact de l'écran, sauf quand le bilan prend la place. */
-#boule { position: fixed; left: 50%; top: 50%; width: min(100vw, 120vh); height: 86vh; transform: translate(-50%, -50%); z-index: -1; pointer-events: none; }
-main:has(#bilan:not([hidden])) #boule { top: 27vh; height: 38vh; }
+#boule, #cadran, #liens { position: fixed; left: 0; top: 0; pointer-events: none; }
+#boule { width: 100vw; height: 100vh; z-index: -3; }
+#cadran { z-index: -2; transform-origin: 0 0; transition: transform .7s cubic-bezier(.2, .8, .2, 1); animation: apparait 1.4s 1s both; }
+#cadran canvas, #cadran svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.tour { fill: none; stroke: #5b2fc4; stroke-width: .5; animation: tourne 90s linear infinite; }
+.tour.inverse { stroke-width: 1.4; stroke: #35206b; animation-duration: 140s; animation-direction: reverse; }
+@keyframes tourne { to { transform: rotate(360deg); } }
+@keyframes apparait { from { opacity: 0; } }
+@keyframes flux { to { stroke-dashoffset: -100; } }
+/* Un trait fin relie chaque case à la boule ; il s'allume quand on la vise. */
+#liens { width: 100vw; height: 100vh; z-index: -1; transition: opacity .3s; }
+#liens path { fill: none; stroke: #35206b; stroke-width: 1; }
+#liens circle { fill: #5b2fc4; }
+#liens .flux { stroke: none; }
+#liens .vise path { stroke: var(--vif); stroke-width: 2; }
+#liens .vise .flux { stroke: #fff; stroke-width: 3; stroke-dasharray: 14 86; animation: flux .7s linear infinite; }
+#liens .vise circle { fill: #fff; }
 #bilan { margin-top: auto; }
-#message { margin-top: auto; }
-#bilan:not([hidden]) + #message { margin-top: 0; }
-#horloge { font-size: 1.15em; color: var(--discret); }
 #heure { color: var(--texte); font-weight: 700; font-variant-numeric: tabular-nums; margin-right: .5em; }
-#message { min-height: 1.5em; max-width: 34em; font-size: 1.25em; }
-#bilan { width: 100%; text-align: left; }
+#bilan { width: 100%; padding-bottom: 2vh; text-align: left; }
 #bilan h1 { font-size: clamp(26px, 3.6vh, 54px); line-height: 1.05; margin-bottom: 1.4vh; }
 .ligne { display: grid; grid-template-columns: 9em minmax(0, 1fr) 6em; gap: 1em; align-items: center; padding: .45em 0; }
 .ligne span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -45,17 +60,24 @@ main:has(#bilan:not([hidden])) #boule { top: 27vh; height: 38vh; }
 .ligne span:last-child { text-align: right; font-variant-numeric: tabular-nums; }
 #bons { margin-top: 2vh; padding-left: 1.1em; }
 #bons li::marker { color: var(--marque); }
-footer { grid-column: 1 / -1; display: flex; align-items: center; justify-content: center; gap: 1em; color: var(--discret); height: 5vh; font-size: .85em; }
-footer canvas { height: 100%; aspect-ratio: 4/3; }
-#curseur {
-  position: fixed; left: 0; top: 0; width: 5vh; height: 5vh; margin: -2.5vh; border: 4px solid var(--marque); border-radius: 50%;
-  box-shadow: 0 0 0 2px var(--fond); pointer-events: none; z-index: 9;
-}
-#curseur.pince { background: var(--marque); }
+footer { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) minmax(0, 1fr); grid-template-rows: 100%; align-items: center; gap: 2vh; height: 7vh; }
+footer div { display: flex; align-items: center; gap: 1em; height: 100%; color: var(--discret); font-size: .9em; }
+footer canvas { height: 100%; aspect-ratio: 4/3; flex: none; }
+#message { text-align: center; font-size: 1.2em; line-height: 1.3; }
+#horloge { text-align: right; color: var(--discret); }
+#heure { font-size: 1.9em; margin: 0 0 0 .3em; }
+#curseur { position: fixed; left: 0; top: 0; width: 8vh; height: 8vh; margin: -4vh; z-index: 9; pointer-events: none; fill: none; stroke: var(--marque); stroke-width: 3; }
+#curseur .point { fill: #fff; stroke: none; }
+#curseur circle { transform: rotate(-90deg); }
+#prise { stroke: #fff; stroke-width: 6; }
+#curseur path { transition: transform .12s; }
+#curseur.pince path { transform: scale(.72); }
 @media (orientation: portrait) {
-  body { grid-template: minmax(0, 1.2fr) minmax(0, 1fr) auto / minmax(0, 1fr) minmax(0, 1fr); }
-  #boule { top: 32vh; height: 56vh; }
-  .cases button { --recul: 0 !important; }
+  body { grid-template: minmax(0, 2fr) minmax(0, 1fr) auto / minmax(0, 1fr) minmax(0, 1fr); }
+  .cases button { --recul: 0 !important; gap: 2vh; }
+  .cases i { width: 5.4vh; height: 5.4vh; }
+  .cases i svg:not(.cadre) { width: 2.4vh; height: 2.4vh; }
+  footer { font-size: .8em; }
   main { grid-area: 1 / 1 / 2 / 3; }
 }
-@media (prefers-reduced-motion: reduce) {   .cases button, .cases i { transition: none; } }
+@media (prefers-reduced-motion: reduce) {   .cases button, .cases i, .cases svg, #cadran { transition: none; } .tour, #cadran, #liens .flux { animation: none !important; } }

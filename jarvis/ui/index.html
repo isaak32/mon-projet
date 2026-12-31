@@ -2,27 +2,42 @@
 <html lang="fr">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; worker-src 'self' blob:">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' 'sha256-+29mFWLOnEofR/KNNSl2sIjdZ/OG7ab+TCYED53xNYs='; style-src 'self' 'unsafe-inline'; img-src 'self' data:; worker-src 'self' blob:">
+<script type="importmap">{"imports":{"three":"/three/build/three.module.js"}}</script>
 <title>Jarvis</title>
 <link rel="stylesheet" href="theme.css">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
+<canvas id="boule"></canvas>
+<div id="cadran">
+  <svg viewBox="-107 -107 214 214" aria-hidden="true">
+    <circle class="tour" r="70.5" stroke-dasharray="26 6 3 6 60 9"></circle>
+    <circle class="tour inverse" r="68.5" stroke-dasharray="1.2 2.4"></circle>
+  </svg>
+  <canvas id="heures"></canvas>
+</div>
+<svg id="liens" aria-hidden="true"></svg>
 <nav id="gauche" class="cases"></nav>
 <main>
   <img id="logo" src="logo.webp" alt="Elave">
-  <canvas id="boule"></canvas>
   <section id="bilan" hidden>
     <h1 id="total"></h1>
     <div id="barres"></div>
     <ul id="bons"></ul>
   </section>
-  <p id="message" role="status"></p>
-  <p id="horloge"><time id="heure"></time> <span id="date"></span></p>
 </main>
 <nav id="droite" class="cases"></nav>
-<footer><canvas id="main" width="160" height="120"></canvas><p id="camera">Démarrage de la caméra…</p></footer>
-<div id="curseur" hidden></div>
+<footer>
+  <div><canvas id="main" width="200" height="150"></canvas><p id="camera">Démarrage de la caméra…</p></div>
+  <p id="message" role="status"></p>
+  <p id="horloge"><span id="date"></span> <time id="heure"></time></p>
+</footer>
+<svg id="curseur" viewBox="-50 -50 100 100" hidden>
+  <circle r="4" class="point"></circle>
+  <circle id="prise" r="30" pathLength="100"></circle>
+  <path d="M-46-26V-46H-26M26-46H46V-26M46 26V46H26M-26 46H-46V26"></path>
+</svg>
 <script type="module" src="app.js"></script>
 </body>
 </html>

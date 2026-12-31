@@ -35,6 +35,6 @@ export class Pointer {
       this.closed = true;
       if (t - this.since > 350 && t - this.last > 900) { click = { x: this.trail[0].x, y: this.trail[0].y }; this.last = t; }
     } else if (this.closed && hand.pinch > 0.45) this.closed = false;
-    return { x: this.x, y: this.y, closed: this.closed, click };
+    return { x: this.x, y: this.y, closed: this.closed, click, grip: clamp((0.9 - hand.pinch) / 0.62) }; // grip : 0 ouvert, 1 pincé
   }
 }

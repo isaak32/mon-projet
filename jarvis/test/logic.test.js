@@ -54,3 +54,19 @@ test('pincement', async () => {
   assert.equal(p.update(h(0.2, 0.5, false), t += 2000), null, 'main baissée ignorée');
   assert.equal(p.update(h(0.2), t += 33).click, null, 'arrivée déjà pincée');
 });
+test('séances : converties à l’heure locale, fermées la fin de semaine', async () => {
+  const { localSession } = await import('../ui/cadran.js');
+  const ny = { nom: 'New York', fuseau: 'America/New_York', ouvre: 8, ferme: 17 };
+  const at = iso => localSession(ny, new Date(iso));
+  const mardi = at('2026-12-29T15:00:00Z'); // 10 h à New York
+  assert.equal(mardi.open, true);
+  assert.equal(mardi.length, 9);
+  assert.equal(Math.round(mardi.start), new Date('2026-12-29T13:00:00Z').getHours());
+  assert.equal(at('2026-12-29T23:00:00Z').open, false);
+  assert.equal(at('2026-12-26T15:00:00Z').open, false);
+});
+test('cadran : morceaux voisins réunis', () => {
+  const t0 = new Date(2026, 0, 5, 9).getTime(), s = (name, a, b) => ({ name, start: t0 + a * MIN, end: t0 + b * MIN });
+  const r = A.timeline([s('TradingView', 0, 30), s('Claude', 30, 60), s('YouTube', 60, 90)], config);
+  assert.deepEqual(r, [{ type: 'travail', start: 9, end: 10 }, { type: 'autre', start: 10, end: 10.5 }]);
+});

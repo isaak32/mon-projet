@@ -67,4 +67,15 @@ function summarize(day, config, yesterday) {
   }
   return { total, travail, loisir, focus, best, apps: apps.slice(0, 6), bons, texte };
 }
-module.exports = { dayKey, addSample, siteName, duree, summarize };
+// La journée pour le cadran : heures locales décimales, morceaux voisins du même type réunis.
+function timeline(segments, config) {
+  const hour = t => { const d = new Date(t); return d.getHours() + d.getMinutes() / 60 + d.getSeconds() / 3600; };
+  const out = [];
+  for (const s of segments) {
+    const type = config.travail.includes(s.name) ? 'travail' : 'autre', last = out[out.length - 1];
+    if (last && last.type === type && s.start - last.to < 60000) last.to = s.end;
+    else out.push({ type, from: s.start, to: s.end });
+  }
+  return out.filter(s => s.to > s.from).map(s => ({ type: s.type, start: hour(s.from), end: hour(s.to) }));
+}
+module.exports = { timeline, dayKey, addSample, siteName, duree, summarize };

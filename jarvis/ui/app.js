@@ -1,5 +1,6 @@
 import { readHand, Pointer } from './gesture.js';
 import { createSphere } from './sphere.js';
+import { createDial, localSession } from './cadran.js';
 
 const $ = id => document.getElementById(id);
 const ICONS = {
@@ -13,7 +14,7 @@ const ICONS = {
   son: 'M4 9.5v5h3.5L12 19V5L7.5 9.5zM16 10l4 4m0-4-4 4'
 };
 
-let sphere = { point() {}, speak() {}, pulse() {} };
+let sphere = { place() {}, point() {}, speak() {}, pulse() {} };
 try { sphere = createSphere($('boule')); } catch (e) { console.error(e); }
 jarvis.onVoice(on => sphere.speak(on));
 
@@ -47,7 +48,7 @@ function showBilan(b) {
   clearTimeout(homeTimer);
   homeTimer = setTimeout(() => setHome(true), 60000);
 }
-function setHome(on) { $('bilan').hidden = on; }
+function setHome(on) { $('bilan').hidden = on; layout(); }
 
 /* ---------- Cases ---------- */
 let focusEnd = null;
@@ -65,7 +66,7 @@ async function activate(button) {
     say("Je n'ai pas réussi à ouvrir cette case.");
   }
 }
-const { cases } = await jarvis.config();
+const { cases, seances, focusMinutes } = await jarvis.config();
 cases.forEach((c, i) => {
   const b = document.createElement('button');
   b.dataset.id = c.id;
@@ -74,14 +75,60 @@ cases.forEach((c, i) => {
   p.setAttribute('d', ICONS[c.icone] || ICONS.cible);
   svg.append(p);
   const badge = document.createElement('i');
-  badge.append(svg);
+  const cadre = svg.cloneNode();
+  cadre.setAttribute('class', 'cadre');
+  cadre.innerHTML = '<path d="M9.5 2.5 12 0l2.5 2.5M21.5 9.5 24 12l-2.5 2.5M14.5 21.5 12 24l-2.5-2.5M2.5 14.5 0 12l2.5-2.5"></path>';
+  badge.append(svg, cadre);
   const label = document.createElement('span');
   label.textContent = c.nom;
-  b.append(badge, label);
+  const text = document.createElement('div'), small = document.createElement('small');
+  text.append(label, small);
+  b.append(badge, text);
   b.onclick = () => activate(b);
   $(i < cases.length / 2 ? 'gauche' : 'droite').append(b);
 });
 const buttons = [...document.querySelectorAll('.cases button')];
+
+/* ---------- Mise en place : la boule au centre, le cadran autour, un lien vers chaque case ---------- */
+const links = buttons.map(() => {
+  const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+  g.innerHTML = '<path></path><path class="flux"></path><circle r="3"></circle>';
+  $('liens').append(g);
+  return g;
+});
+function layout() {
+  const w = innerWidth, h = innerHeight, tall = h > w, small = !$('bilan').hidden;
+  const full = tall ? Math.min(w * 0.44, h * 0.27) : Math.min(h * 0.385, w * 0.22);
+  const R = small ? full * 0.52 : full, x = w / 2, y = small ? h * 0.1 + R * 1.07 : tall ? h * 0.36 : h / 2;
+  sphere.place(x, y, R * 0.6);
+  const d = $('cadran');
+  d.style.width = d.style.height = full * 2.14 + 'px';
+  d.style.transform = `translate(${x - R * 1.07}px, ${y - R * 1.07}px) scale(${R / full})`;
+  $('liens').style.opacity = small || tall ? 0 : 1;
+  buttons.forEach((b, i) => {
+    const box = b.lastChild.getBoundingClientRect(), left = i < buttons.length / 2;
+    const sx = (left ? box.right + 14 : box.left - 14), sy = box.top + box.height / 2;
+    const a = Math.atan2((sy - y) * 0.8, sx - x), ex = x + Math.cos(a) * R * 1.09, ey = y + Math.sin(a) * R * 1.09;
+    const bend = sx + (ex - sx) * 0.45, path = `M${sx} ${sy}H${bend}L${ex} ${ey}`;
+    links[i].querySelectorAll('path').forEach(p => p.setAttribute('d', path));
+    links[i].lastChild.setAttribute('cx', ex); links[i].lastChild.setAttribute('cy', ey);
+  });
+}
+addEventListener('resize', layout);
+
+/* ---------- Données en direct ---------- */
+const dial = createDial($('heures'));
+let today = { segments: [], parCase: {}, travail: 0, focus: 0 };
+async function refresh() {
+  today = await jarvis.jour();
+  focusEnd = today.focusEnd;
+  for (const b of buttons) {
+    const id = b.dataset.id, ms = id === 'bilan' ? today.travail : today.parCase[id];
+    b.querySelector('small').textContent = id === 'focus' ? (today.focus ? `${today.focus} terminé${today.focus > 1 ? 's' : ''} aujourd’hui` : '')
+      : ms >= 60000 ? short(ms) + (id === 'bilan' ? ' de travail' : ' aujourd’hui') : '';
+  }
+  layout();
+}
 
 function tick() {
   const now = new Date();
@@ -92,8 +139,16 @@ function tick() {
   const s = focusEnd ? Math.max(0, Math.ceil((focusEnd - now) / 1000)) : 0;
   label.textContent = focusEnd ? `Focus ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}` : cases.find(c => c.id === 'focus').nom;
 }
-tick();
-setInterval(tick, 1000);
+function clock() {
+  tick();
+  const now = new Date();
+  dial.draw({ now, sessions: seances.map(s => localSession(s, now)), segments: today.segments, focus: focusEnd ? 1 - Math.max(0, focusEnd - now) / (focusMinutes * 60000) : null });
+}
+layout();
+clock();
+setInterval(clock, 1000);
+refresh().then(clock).catch(console.error);
+setInterval(() => refresh().catch(console.error), 20000);
 jarvis.onMessage(say);
 jarvis.onFocus(end => { focusEnd = end; tick(); });
 
@@ -110,6 +165,8 @@ function drawHand(points) {
     ctx.lineTo((1 - points[b].x) * canvas.width, points[b].y * canvas.height);
   }
   ctx.stroke();
+  ctx.fillStyle = '#ffffff';
+  for (const i of [4, 8]) { ctx.beginPath(); ctx.arc((1 - points[i].x) * canvas.width, points[i].y * canvas.height, 5, 0, 7); ctx.fill(); }
 }
 // La case sous le doigt, ou la plus proche si on tombe juste à côté.
 function target(x, y) {
@@ -127,14 +184,15 @@ function setStatus(t) { if (t !== status) $('camera').textContent = status = t; 
 function onHand(points, aspect, t) {
   drawHand(points);
   const p = pointer.update(points && readHand(points, aspect), t);
-  $('curseur').hidden = !p;
+  $('curseur').toggleAttribute('hidden', !p);
   setStatus(p ? 'Vise une case, puis pince le pouce et l’index.' : points ? 'Lève la main, doigts vers le haut.' : 'Montre ta main à la caméra.');
   const aim = p && target(p.x * innerWidth, p.y * innerHeight);
-  for (const b of buttons) b.classList.toggle('vise', b === aim);
+  buttons.forEach((b, i) => { b.classList.toggle('vise', b === aim); links[i].classList.toggle('vise', b === aim); });
   if (!p) return sphere.point(0, 0);
   sphere.point(p.x * 2 - 1, p.y * 2 - 1);
   $('curseur').style.transform = `translate(${p.x * innerWidth}px, ${p.y * innerHeight}px)`;
   $('curseur').classList.toggle('pince', p.closed);
+  $('prise').style.strokeDasharray = `${p.closed ? 100 : p.grip * 100} 100`;
   if (p.click) { const b = target(p.click.x * innerWidth, p.click.y * innerHeight); if (b) activate(b); }
 }
 

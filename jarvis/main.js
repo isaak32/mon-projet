@@ -115,6 +115,15 @@ async function activate(id) {
   return { message: `J'ouvre ${tile.nom}.` };
 }
 
+// Ce que le cadran et les cases affichent en continu.
+function dayView() {
+  const d = today(), temps = {};
+  for (const s of d.segments) temps[s.name] = (temps[s.name] || 0) + s.end - s.start;
+  const parCase = {};
+  for (const c of config.cases) if (!c.action) parCase[c.id] = (temps[c.nom] || 0) + (c.app && c.app !== c.nom ? temps[c.app] || 0 : 0);
+  return { segments: A.timeline(d.segments, config), parCase, travail: A.summarize(d, config).travail, focus: d.focus || 0, focusEnd };
+}
+
 /* ---------- Fenêtre ---------- */
 let state = {};
 function place() {
@@ -133,7 +142,7 @@ function nextDisplay() {
   place();
 }
 
-const ROOTS = { ui: 'ui', vendor: 'vendor', three: 'node_modules/three/build', vision: 'node_modules/@mediapipe/tasks-vision' };
+const ROOTS = { ui: 'ui', vendor: 'vendor', three: 'node_modules/three', vision: 'node_modules/@mediapipe/tasks-vision' };
 function serve(request) {
   const [, root, ...rest] = decodeURIComponent(new URL(request.url).pathname).split('/');
   const base = ROOTS[root] && path.join(__dirname, ROOTS[root]);
@@ -163,7 +172,8 @@ app.whenReady().then(async () => {
   place();
   for (const e of ['display-added', 'display-removed', 'display-metrics-changed']) screen.on(e, place);
 
-  ipcMain.handle('config', () => ({ cases: config.cases.map(({ id, nom, icone }) => ({ id, nom, icone })) }));
+  ipcMain.handle('config', () => ({ cases: config.cases.map(({ id, nom, icone }) => ({ id, nom, icone })), seances: config.seances, focusMinutes: config.focusMinutes }));
+  ipcMain.handle('jour', dayView);
   ipcMain.handle('activer', (e, id) => activate(id));
   if (mac) await systemPreferences.askForMediaAccess('camera');
   await win.loadURL(`${ORIGIN}/ui/index.html`);
