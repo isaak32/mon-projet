@@ -48,7 +48,7 @@ function showBilan(b) {
   clearTimeout(homeTimer);
   homeTimer = setTimeout(() => setHome(true), 60000);
 }
-function setHome(on) { $('bilan').hidden = on; layout(); }
+function setHome(on) { $('bilan').hidden = on; closeApps(); layout(); }
 
 /* ---------- Cases ---------- */
 let focusEnd = null;
@@ -91,6 +91,55 @@ cases.forEach((c, i) => {
 });
 const buttons = [...document.querySelectorAll('.cases button')];
 
+/* ---------- Toutes les applications : pincer la boule ---------- */
+const PER_PAGE = 24;
+let list = [], page = 0, appsTimer;
+function closeApps() { $('applis').hidden = true; document.body.classList.remove('grille'); clearTimeout(appsTimer); }
+function stayOpen() { clearTimeout(appsTimer); appsTimer = setTimeout(closeApps, 60000); }
+async function openApps() {
+  sphere.pulse();
+  setHome(true);
+  list = await jarvis.applis();
+  if (!list.length) return say("Je n'ai trouvé aucune application.");
+  page = 0;
+  $('applis').hidden = false;
+  document.body.classList.add('grille');
+  drawApps();
+}
+function turn(step) {
+  page = Math.min(Math.ceil(list.length / PER_PAGE) - 1, Math.max(0, page + step));
+  drawApps();
+}
+function drawApps() {
+  stayOpen();
+  const pages = Math.ceil(list.length / PER_PAGE);
+  $('avant').disabled = page === 0;
+  $('apres').disabled = page >= pages - 1;
+  $('grille').replaceChildren(...list.slice(page * PER_PAGE, (page + 1) * PER_PAGE).map(a => {
+    const b = document.createElement('button'), icon = document.createElement('i'), name = document.createElement('span');
+    name.textContent = a.nom;
+    icon.textContent = a.nom[0].toUpperCase();
+    b.append(icon, name);
+    b.onclick = async () => {
+      b.classList.add('ouvre');
+      const r = await jarvis.ouvrir(a.path).catch(e => { console.error(e); return { message: `Je n'ai pas réussi à ouvrir ${a.nom}.` }; });
+      closeApps();
+      say(r.message);
+    };
+    jarvis.icone(a.path).then(src => { if (src) { const img = new Image(); img.src = src; img.alt = ''; icon.replaceChildren(img); icon.className = 'image'; } }).catch(console.error);
+    return b;
+  }));
+  say(pages > 1 ? `Page ${page + 1} sur ${pages}` : '');
+}
+$('globe').onclick = openApps;
+$('retour').onclick = closeApps;
+$('avant').onclick = () => turn(-1);
+$('apres').onclick = () => turn(1);
+jarvis.onApplis(async step => {
+  if (step === null) { setHome(true); return; }
+  if ($('applis').hidden) await openApps(); else turn(step);
+});
+
 /* ---------- Mise en place : la boule au centre, le cadran autour, un lien vers chaque case ---------- */
 const links = buttons.map(() => {
   const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
@@ -103,6 +152,9 @@ function layout() {
   const full = tall ? Math.min(w * 0.44, h * 0.27) : Math.min(h * 0.385, w * 0.22);
   const R = small ? full * 0.52 : full, x = w / 2, y = small ? h * 0.1 + R * 1.07 : tall ? h * 0.36 : h / 2;
   sphere.place(x, y, R * 0.6);
+  const g = $('globe'), r = R * 0.62;
+  g.style.width = g.style.height = r * 2 + 'px';
+  g.style.transform = `translate(${x - r}px, ${y - r}px)`;
   const d = $('cadran');
   d.style.width = d.style.height = full * 2.14 + 'px';
   d.style.transform = `translate(${x - R * 1.07}px, ${y - R * 1.07}px) scale(${R / full})`;
@@ -229,7 +281,7 @@ function drawHand(points) {
 // La case sous le doigt, ou la plus proche si on tombe juste à côté.
 function target(x, y) {
   let best = null, dist = innerHeight * 0.05;
-  for (const b of buttons) {
+  for (const b of $('applis').hidden ? [...buttons, $('globe')] : $('applis').querySelectorAll('button:not(:disabled)')) {
     const r = b.getBoundingClientRect();
     const d = Math.hypot(Math.max(r.left - x, 0, x - r.right), Math.max(r.top - y, 0, y - r.bottom));
     if (d < dist) { best = b; dist = d; }
@@ -237,19 +289,22 @@ function target(x, y) {
   return best;
 }
 const pointer = new Pointer(), picker = new Picker();
-let status = '', goal = null, shown = null, aimed = null;
+let lastActive = -Infinity, status = '', goal = null, shown = null, aimed = null;
 function setStatus(t) { if (t !== status) $('camera').textContent = status = t; }
 function setAim(b) {
   if (b === aimed) return;
+  aimed?.classList.remove('vise');
   aimed = b;
-  buttons.forEach((x, i) => { x.classList.toggle('vise', x === b); links[i].classList.toggle('vise', x === b); });
+  b?.classList.add('vise');
+  buttons.forEach((x, i) => { links[i].classList.toggle('vise', x === b); });
 }
 function onHand(points, aspect, t) {
   const p = pointer.update(points ? readHand(points, aspect) : null, t);
   drawHand(p.active || p.arming ? points : null);
-  setStatus(p.active ? 'Vise une case, puis pince et tiens un instant.' : p.arming ? 'Garde la main levée…' : 'En veille. Lève la main ouverte pour commander.');
+  setStatus(p.active ? 'Vise une case ou la boule, puis pince et tiens.' : p.arming ? 'Garde la main levée…' : 'En veille. Lève la main ouverte pour commander.');
   $('main').style.opacity = p.active ? 1 : 0.5;
-  if (p.active && !goal) jarvis.lever();
+  // Une main perdue un instant n'est pas une main levée : sinon Jarvis recouvrirait ce qu'elle vient d'ouvrir.
+  if (p.active) { if (t - lastActive > 1500) jarvis.lever(); lastActive = t; }
   goal = p.active ? p : null;
   if (!p.active) { setAim(null); picker.update(null, p, t); return p; }
   // Pendant le pincement, la case visée ne change plus.
@@ -257,7 +312,8 @@ function onHand(points, aspect, t) {
   $('curseur').classList.toggle('pince', p.closed);
   $('prise').style.strokeDasharray = `${p.closed ? 100 : p.grip * 100} 100`;
   const chosen = picker.update(aimed, p, t);
-  if (chosen) activate(chosen);
+  if (chosen) chosen.click();
+  if (!$('applis').hidden) stayOpen();
   return p;
 }
 // Le curseur glisse à la cadence de l'écran, pas à celle de la caméra.

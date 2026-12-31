@@ -4,9 +4,9 @@ const clamp = v => Math.min(1, Math.max(0, v));
 
 const ARM_MS = 450;     // main ouverte et levée pendant ce temps avant que Jarvis écoute
 const LOST_MS = 250;    // on pardonne une image où la main n'est pas vue
-const HOLD_MS = 130;    // un pincement doit tenir, pas juste passer
+const HOLD_MS = 110;    // un pincement doit tenir, pas juste passer
 const REOPEN_MS = 180;  // et la main doit se rouvrir pour de vrai avant le suivant
-const STILL = 0.55;     // largeurs de caméra par seconde : au-delà, la main se déplace, elle ne clique pas
+const STILL = 0.75;     // largeurs de caméra par seconde : au-delà, la main se déplace, elle ne clique pas
 
 export function readHand(points, aspect) {
   const d = (a, b) => Math.hypot((points[a].x - points[b].x) * aspect, points[a].y - points[b].y);
@@ -21,7 +21,7 @@ export function readHand(points, aspect) {
     height: points[9].y,
     upright: points[0].y - points[9].y > size * 0.65, // paume debout : faux pour des mains sur un clavier
     open: size > 0.09 && [[8, 6], [12, 10], [16, 14], [20, 18]].every(([tip, joint]) => d(tip, 0) > d(joint, 0) * 1.12 && points[tip].y < points[joint].y),
-    fist: d(8, 0) < size * 1.05
+    fist: d(8, 0) < size * 0.9
   };
 }
 
@@ -62,11 +62,11 @@ export class Pointer {
       this.active = true;
     }
     let start = false, click = false;
-    if (this.state === 'open' && hand.pinch < 0.3) {
+    if (this.state === 'open' && hand.pinch < 0.36) {
       if (hand.fist || this.speed > STILL) this.state = 'spent';
       else { this.state = 'pressing'; this.since = t; start = true; }
     } else if (this.state === 'pressing') {
-      if (hand.pinch > 0.42 || hand.fist || this.speed > STILL) this.state = 'spent';
+      if (hand.pinch > 0.48 || hand.fist || this.speed > STILL) this.state = 'spent';
       else if (t - this.since >= HOLD_MS) { this.state = 'spent'; click = true; }
     }
     if (this.state === 'spent') {
@@ -91,11 +91,11 @@ export class Picker {
       this.aim = aim; this.since = t;
     }
     // En refermant les doigts, le curseur peut glisser : on garde alors la case visée juste avant.
-    if (p.start) this.locked = aim && t - this.since >= 200 ? aim : this.held && t - this.heldEnd <= 350 ? this.held : null;
+    if (p.start) this.locked = aim && t - this.since >= 120 ? aim : this.held && t - this.heldEnd <= 450 ? this.held : null;
     if (!p.click || !this.locked) return null;
     const chosen = this.locked;
     this.locked = this.held = null;
-    if (chosen === this.last && t - this.lastAt < 2000) return null; // jamais deux fois de suite par accident
+    if (chosen === this.last && t - this.lastAt < (chosen.dataset && 'vite' in chosen.dataset ? 500 : 2000)) return null; // jamais deux fois de suite par accident
     this.last = chosen; this.lastAt = t;
     return chosen;
   }

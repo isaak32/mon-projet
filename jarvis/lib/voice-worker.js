@@ -2,14 +2,15 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const sherpa = require('sherpa-onnx-node');
-const dir = process.argv[2], model = f => path.join(dir, 'parakeet', f);
+const dir = process.argv[2], words = process.argv[3], model = f => path.join(dir, 'parakeet', f);
 
 const recognizer = new sherpa.OfflineRecognizer({
   featConfig: { sampleRate: 16000, featureDim: 80 },
   modelConfig: {
     transducer: { encoder: model('encoder.int8.onnx'), decoder: model('decoder.int8.onnx'), joiner: model('joiner.int8.onnx') },
-    tokens: model('tokens.txt'), numThreads: 4, provider: 'cpu', modelType: 'nemo_transducer'
-  }
+    tokens: model('tokens.txt'), numThreads: 4, provider: 'cpu', modelType: 'nemo_transducer', modelingUnit: 'bpe', bpeVocab: model('bpe.vocab')
+  },
+  decodingMethod: 'modified_beam_search', maxActivePaths: 4, hotwordsFile: words, hotwordsScore: 1.5
 });
 const vad = new sherpa.Vad({
   sileroVad: { model: path.join(dir, 'silero_vad.onnx'), threshold: 0.5, minSilenceDuration: 0.55, minSpeechDuration: 0.25, maxSpeechDuration: 20, windowSize: 512 },

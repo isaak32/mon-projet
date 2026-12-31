@@ -7,6 +7,7 @@ const { chooseDisplay, chooseWindowDisplay } = require('./lib/screen');
 const { frontmost } = require('./lib/frontmost');
 const A = require('./lib/activity');
 const { afterWake, parse } = require('./lib/commands');
+const { listApps } = require('./lib/apps');
 const claude = require('./lib/claude');
 const config = require('./config.json');
 
@@ -95,13 +96,54 @@ async function openSite(url) {
   }
   try { await exec('/usr/bin/open', ['-a', config.navigateur, url]); } catch (e) { note(`${config.navigateur} : ${e.message}`); await shell.openExternal(url); }
 }
+let openedAt = 0;
+function makeRoom() { // laisse passer la fenêtre qui s'ouvre ; la main levée ramène Jarvis devant
+  openedAt = Date.now();
+  win.setAlwaysOnTop(false);
+}
 async function openTile(tile) {
-  win.setAlwaysOnTop(false); // laisse passer la fenêtre qui s'ouvre ; la main levée ramène Jarvis devant
+  makeRoom();
   if (tile.app && mac) {
     try { await exec('/usr/bin/open', ['-a', tile.app]); return; } catch { /* pas installée : site web */ }
   }
   await openSite(tile.url);
 }
+/* ---------- Toutes les applications du Mac ---------- */
+let apps = [], icons = new Map();
+async function loadApps() {
+  try { apps = await listApps(); } catch (e) { note(`Applications : ${e.message}`); }
+  return apps;
+}
+async function appGrid() { // les plus ouvertes d'abord, puis par ordre alphabétique
+  const n = state.ouvertures || {};
+  return [...await loadApps()].sort((a, b) => (n[b.path] || 0) - (n[a.path] || 0)).map(a => ({ path: a.path, nom: a.nom }));
+}
+async function openApp(target) {
+  const found = apps.find(a => a.path === target); // seulement une application de la liste
+  if (!found) return { message: "Je ne trouve plus cette application." };
+  makeRoom();
+  try {
+    await exec(mac ? '/usr/bin/open' : '/bin/true', [found.path]);
+  } catch (e) {
+    note(`${found.nom} : ${e.message}`);
+    place();
+    return { message: `${found.nom} n'a pas voulu s'ouvrir.` };
+  }
+  state.ouvertures = { ...state.ouvertures, [found.path]: (state.ouvertures?.[found.path] || 0) + 1 };
+  writeJson('etat.json', state);
+  return { message: `J'ouvre ${found.nom}.` };
+}
+async function appIcon(target) {
+  if (!apps.some(a => a.path === target)) return null;
+  if (!icons.has(target)) {
+    let image = null;
+    try { image = await nativeImage.createThumbnailFromPath(target, { width: 128, height: 128 }); } catch { /* autre méthode ci-dessous */ }
+    if (!image || image.isEmpty()) try { image = await app.getFileIcon(target, { size: 'normal' }); } catch { /* l'initiale suffira */ }
+    icons.set(target, image && !image.isEmpty() ? image.toDataURL() : null);
+  }
+  return icons.get(target);
+}
+
 let focusTimer = null, focusEnd = null;
 async function activate(id, want) { // want : état voulu, pour les demandes vocales ; sinon on bascule
   const tile = config.cases.find(c => c.id === id);
@@ -165,7 +207,10 @@ function deaf(on) {
 function startEars() {
   const dir = process.env.JARVIS_MODELES || file('modeles');
   if (!fs.existsSync(path.join(dir, 'parakeet/tokens.txt')) || !fs.existsSync(path.join(dir, 'silero_vad.onnx'))) return idle();
-  ears = utilityProcess.fork(path.join(__dirname, 'lib/voice-worker.js'), [dir], { serviceName: 'Jarvis écoute' });
+  // Les noms à reconnaître : sans eux, « Slack » devient « ce lac ».
+  const names = [...apps.flatMap(a => a.noms), ...config.cases.filter(c => !c.action).map(c => c.nom), ...Object.values(config.sites)].filter(n => /^[\p{Script=Latin}\d .'&+-]+$/u.test(n));
+  fs.writeFileSync(file('mots.txt'), ['Jarvis :3', 'Hey Jarvis :3', 'Jarvis, ouvre :3', ...new Set(names.flatMap(n => [n, `ouvre ${n}`]))].join('\n') + '\n');
+  ears = utilityProcess.fork(path.join(__dirname, 'lib/voice-worker.js'), [dir, file('mots.txt')], { serviceName: 'Jarvis écoute' });
   idle();
   ears.on('message', m => {
     if (m.ready) { earsReady = true; canSpeak = m.canSpeak; idle(); }
@@ -183,13 +228,25 @@ async function heard(text) {
   waitingUntil = 0;
   if (!request) { waitingUntil = Date.now() + 8000; return say('Oui ?'); }
   status('compris', request);
-  const order = parse(request, config);
+  let order = parse(request, config, apps);
+  if (order.type === 'cherche') order = parse(request, config, await loadApps()); // peut-être une app tout juste installée
+  if (order.type === 'applis') { if (!win.isVisible()) toggle(); raise(); win.webContents.send('applis', order.pas); return idle(); }
+  if (order.type === 'accueil') { win.webContents.send('applis', null); return idle(); }
   if (order.type === 'rien') return idle();
   if (order.type === 'heure') return say(`Il est ${new Date().toLocaleTimeString('fr-CA', { hour: 'numeric', minute: '2-digit' })}.`);
   if (order.type === 'fenetre') { if (win.isVisible() !== order.show) toggle(); return idle(); }
-  if (order.type === 'app') {
-    win.setAlwaysOnTop(false);
-    try { await exec('/usr/bin/open', ['-a', order.nom]); return say(`Oui, j'ouvre ${order.nom}.`); } catch { raise(); return say(`Je n'ai pas trouvé ${order.nom} sur ton Mac.`); }
+  if (order.type === 'cherche' && !order.web) { // pas sûr du nom : on montre tout et on réécoute, sans deviner
+    if (!win.isVisible()) toggle();
+    raise();
+    win.webContents.send('applis', 0);
+    waitingUntil = Date.now() + 8000;
+    return say(`Je n'ai pas trouvé ${order.nom}. Redis-moi le nom, ou choisis avec ton doigt.`);
+  }
+  if (['app', 'site', 'plusieurs', 'cherche'].includes(order.type)) {
+    const results = [];
+    for (const o of order.ordres || [order]) results.push(await open(o));
+    win?.webContents.send('applis', null);
+    return say(`Oui. ${results.join(' ')}`);
   }
   if (order.type === 'case') {
     const r = await activate(order.id, order.want);
@@ -209,6 +266,15 @@ async function heard(text) {
     note(`Claude : ${e.message}`);
     say(e.code === 'absent' ? 'Pour répondre aux questions, il me faut Claude Code sur ton Mac.' : e.code === 'connexion' ? 'Il faut d’abord connecter ton compte Claude dans le Terminal.' : "Je n'ai pas réussi à joindre Claude.");
   }
+}
+
+async function open(order) {
+  if (order.type === 'case') return (await activate(order.id)).message;
+  if (order.type === 'app') return (await openApp(order.path)).message;
+  makeRoom();
+  if (order.type === 'site') { await openSite(order.url); return `J'ouvre ${order.nom}.`; }
+  await openSite(`https://www.google.com/search?q=${encodeURIComponent(order.nom)}`);
+  return `Je cherche ${order.nom} sur Internet.`;
 }
 
 /* ---------- Fenêtre ---------- */
@@ -268,7 +334,11 @@ app.whenReady().then(async () => {
   for (const e of ['display-added', 'display-removed', 'display-metrics-changed']) screen.on(e, place);
 
   ipcMain.handle('config', () => ({ cases: config.cases.map(({ id, nom, icone }) => ({ id, nom, icone })), seances: config.seances, focusMinutes: config.focusMinutes }));
-  ipcMain.on('lever', raise);
+  // La main encore levée ne doit pas remettre Jarvis par-dessus ce qu'elle vient d'ouvrir.
+  ipcMain.on('lever', () => { if (Date.now() - openedAt > 5000) raise(); });
+  ipcMain.handle('applis', appGrid);
+  ipcMain.handle('ouvrir', (e, target) => openApp(target));
+  ipcMain.handle('icone', (e, target) => appIcon(target));
   ipcMain.on('fini', (e, id) => spoken(id));
   ipcMain.on('audio', (e, samples) => { if (earsReady && !isDeaf && state.micro !== false) ears.postMessage(samples); });
   ipcMain.handle('jour', dayView);
@@ -276,7 +346,8 @@ app.whenReady().then(async () => {
   if (mac) { await systemPreferences.askForMediaAccess('camera'); await systemPreferences.askForMediaAccess('microphone'); }
   await win.loadURL(`${ORIGIN}/ui/index.html`);
   win.showInactive();
-  startEars();
+  loadApps().then(startEars);
+  setInterval(loadApps, 10 * 60000);
   setInterval(() => { if (waitingUntil && !isDeaf && Date.now() > waitingUntil + 6000) { waitingUntil = 0; idle(); } }, 1000);
 
   globalShortcut.register('CommandOrControl+Shift+J', toggle);

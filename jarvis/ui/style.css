@@ -75,7 +75,26 @@ footer canvas { height: 100%; aspect-ratio: 4/3; flex: none; }
 #prise { stroke: #fff; stroke-width: 6; }
 #curseur path { transition: transform .12s; }
 #curseur.pince path { transform: scale(.72); }
+#globe { position: fixed; left: 0; top: 0; border-radius: 50%; border: 0; background: none; outline: 0; color: var(--texte); font: inherit; }
+#globe span { position: absolute; left: 50%; bottom: 4%; translate: -50% 0; padding: .15em .8em; border-radius: 9em; background: #000c; font-weight: 600; }
+#globe.vise, #globe:focus-visible { box-shadow: 0 0 0 .35vh var(--marque), 0 0 7vh var(--vif); }
+#globe.vise span, #globe:focus-visible span { background: var(--marque); color: var(--sur-marque); }
+/* La grille des applications prend toute la place, la boule reste en fond. */
+body.grille #boule { opacity: .22; }
+body.grille :is(#cadran, #liens, .cases, #globe, #logo) { visibility: hidden; }
+#applis { position: fixed; inset: 3vh 3vh 10vh; display: grid; grid-template-rows: minmax(0, 1fr) 8vh; gap: 1.6vh; z-index: 2; }
+#grille { display: grid; grid-template: repeat(4, minmax(0, 1fr)) / repeat(6, minmax(0, 1fr)); gap: 1.4vh; }
+#applis button { font: inherit; font-weight: 500; color: var(--texte); background: #1d0e3d99; border: .2vh solid #35206b; border-radius: 1.6vh; outline: 0; transition: transform .15s; }
+#grille button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .8vh; padding: 1vh; }
+#grille i { font-style: normal; font-size: 4vh; font-weight: 700; line-height: 1; width: 9vh; height: 9vh; display: grid; place-items: center; border-radius: 2vh; background: var(--surface); color: var(--marque); }
+#grille i.image { background: none; }
+#grille img { width: 100%; height: 100%; object-fit: contain; }
+#grille span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#applis nav { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1.4vh; }
+#applis button:disabled { opacity: .25; }
+#applis button.vise, #applis button:focus-visible, #applis button.ouvre { background: #6418d6; border-color: #fff; transform: scale(1.05); }
 @media (orientation: portrait) {
+  #grille { grid-template: repeat(6, minmax(0, 1fr)) / repeat(4, minmax(0, 1fr)); }
   body { grid-template: minmax(0, 2fr) minmax(0, 1fr) auto / minmax(0, 1fr) minmax(0, 1fr); }
   .cases button { --recul: 0 !important; gap: 2vh; }
   .cases i { width: 5.4vh; height: 5.4vh; }
